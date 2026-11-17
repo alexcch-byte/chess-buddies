@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.edit
 import com.example.chess.engine.Bot
 import com.example.chess.lessons.LessonInfo
+import com.example.chess.lessons.PuzzleCatalog
 import com.example.chess.ui.board.BoardTheme
 
 /** Settings plus lesson stars and match wins, saved on the device. Reads are Compose state. */
@@ -107,10 +108,27 @@ class ProgressStore(context: Context) {
 
     fun totalStars(game: GameKind): Int = game.lessons.sumOf { lessonStars(it) }
     fun maxStars(game: GameKind): Int = game.lessons.sumOf { lessonMaxStars(it) }
-    fun allStars(): Int = GameKind.entries.sumOf { totalStars(it) }
+    fun allStars(): Int = GameKind.entries.sumOf { totalStars(it) } + puzzleStars()
 
     /** The first lesson of [game] the child hasn't finished yet. */
     fun nextLesson(game: GameKind): LessonInfo? = game.lessons.firstOrNull { !isLessonFinished(it) }
+
+    // Puzzles keep their own stars (ids start with "puz_"), so the lesson star count above is unchanged.
+    fun puzzleStars(): Int = PuzzleCatalog.lessons.sumOf { lessonStars(it) }
+    fun puzzleMaxStars(): Int = PuzzleCatalog.lessons.sumOf { lessonMaxStars(it) }
+
+    /** The first puzzle set the child hasn't finished yet. */
+    fun nextPuzzleSet(): LessonInfo? = PuzzleCatalog.lessons.firstOrNull { !isLessonFinished(it) }
+
+    /** Times the child has won a practice position (a set-up game against the animals). */
+    fun positionWins(id: String): Int = wins["${WINS}pos:$id"] ?: 0
+
+    fun recordPositionWin(id: String) {
+        val key = "${WINS}pos:$id"
+        val count = (wins[key] ?: 0) + 1
+        wins[key] = count
+        prefs.edit { putInt(key, count) }
+    }
 
     // Chess wins keep their original key so existing progress carries over.
     private fun winsKey(game: GameKind, bot: Bot) = if (game == GameKind.CHESS) "$WINS${bot.id}" else "$WINS${game.id}:${bot.id}"

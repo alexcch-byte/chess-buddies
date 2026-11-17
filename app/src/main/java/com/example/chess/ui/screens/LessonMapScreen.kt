@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.sp
 import com.example.chess.data.GameKind
 import com.example.chess.data.ProgressStore
 import com.example.chess.lessons.LessonInfo
+import com.example.chess.lessons.LessonUnit
+import com.example.chess.lessons.PuzzleCatalog
 import com.example.chess.theme.Kid
 import com.example.chess.ui.components.Badge
 import com.example.chess.ui.components.CountPill
@@ -47,11 +49,54 @@ private val UnitColors = listOf(Kid.Purple, Kid.Orange, Kid.Red, Kid.Blue, Kid.G
 
 @Composable
 fun LessonMapScreen(game: GameKind, progress: ProgressStore, onOpenLesson: (LessonInfo) -> Unit, onBack: () -> Unit) {
-    val next = progress.nextLesson(game)
+    LessonList(
+        title = "${game.title} Lessons",
+        units = game.units,
+        noun = "Lesson",
+        numberedUnits = true,
+        next = progress.nextLesson(game),
+        stars = progress.totalStars(game),
+        maxStars = progress.maxStars(game),
+        progress = progress,
+        onOpenLesson = onOpenLesson,
+        onBack = onBack,
+    )
+}
+
+/** The chess puzzle ladder: sets of puzzles that open like lessons. */
+@Composable
+fun PuzzleMapScreen(progress: ProgressStore, onOpenLesson: (LessonInfo) -> Unit, onBack: () -> Unit) {
+    LessonList(
+        title = "Chess Puzzles",
+        units = PuzzleCatalog.units,
+        noun = "Puzzle set",
+        numberedUnits = false,
+        next = progress.nextPuzzleSet(),
+        stars = progress.puzzleStars(),
+        maxStars = progress.puzzleMaxStars(),
+        progress = progress,
+        onOpenLesson = onOpenLesson,
+        onBack = onBack,
+    )
+}
+
+@Composable
+private fun LessonList(
+    title: String,
+    units: List<LessonUnit<LessonInfo>>,
+    noun: String,
+    numberedUnits: Boolean,
+    next: LessonInfo?,
+    stars: Int,
+    maxStars: Int,
+    progress: ProgressStore,
+    onOpenLesson: (LessonInfo) -> Unit,
+    onBack: () -> Unit,
+) {
     KidScreen {
         Column(Modifier.fillMaxSize()) {
-            TopBar("${game.title} Lessons", onBack) {
-                CountPill("⭐", "${progress.totalStars(game)} / ${progress.maxStars(game)}")
+            TopBar(title, onBack) {
+                CountPill("⭐", "$stars / $maxStars")
             }
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 300.dp),
@@ -61,7 +106,7 @@ fun LessonMapScreen(game: GameKind, progress: ProgressStore, onOpenLesson: (Less
                 modifier = Modifier.fillMaxSize(),
             ) {
                 var number = 0
-                game.units.forEachIndexed { unitIndex, unit ->
+                units.forEachIndexed { unitIndex, unit ->
                     val color = UnitColors[unitIndex % UnitColors.size]
                     item(span = { GridItemSpan(maxLineSpan) }, key = "unit-${unit.title}") {
                         Row(
@@ -70,12 +115,13 @@ fun LessonMapScreen(game: GameKind, progress: ProgressStore, onOpenLesson: (Less
                         ) {
                             Text(unit.emoji, fontSize = 26.sp)
                             Spacer(Modifier.width(10.dp))
-                            Text("Unit ${unitIndex + 1}: ${unit.title}", style = MaterialTheme.typography.titleLarge, color = Kid.Ink)
+                            Text(if (numberedUnits) "Unit ${unitIndex + 1}: ${unit.title}" else unit.title, style = MaterialTheme.typography.titleLarge, color = Kid.Ink)
                         }
                     }
                     val numbered = unit.lessons.map { ++number to it }
                     items(numbered, key = { it.second.id }) { (n, lesson) ->
                         LessonCard(
+                            noun = noun,
                             number = n,
                             lesson = lesson,
                             color = color,
@@ -94,6 +140,7 @@ fun LessonMapScreen(game: GameKind, progress: ProgressStore, onOpenLesson: (Less
 
 @Composable
 private fun LessonCard(
+    noun: String,
     number: Int,
     lesson: LessonInfo,
     color: Color,
@@ -126,7 +173,7 @@ private fun LessonCard(
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text("Lesson $number", style = MaterialTheme.typography.labelMedium, color = color)
+                Text("$noun $number", style = MaterialTheme.typography.labelMedium, color = color)
                 Text(lesson.title, style = MaterialTheme.typography.titleLarge, color = Kid.Ink)
                 Text(lesson.tagline, style = MaterialTheme.typography.bodyMedium, color = Kid.InkSoft, maxLines = 2)
                 Spacer(Modifier.height(8.dp))

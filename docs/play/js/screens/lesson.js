@@ -48,7 +48,7 @@ export function lessonScreen(ctx, { lessonId }) {
   const playControls = () => h("div", { class: "controls" },
     card(h("div", { class: "goal-card" },
       h("div", { class: "goal-main" },
-        h("div", { class: "goal-small" }, `Challenge ${c.index + 1} of ${c.challengeCount}`),
+        h("div", { class: "goal-small" }, `${lesson.puzzles ? "Puzzle" : "Challenge"} ${c.index + 1} of ${c.challengeCount}`),
         h("div", { class: "goal-label" }, c.goalLabel)),
       c.isMultiMove ? h("div", { class: "goal-moves" },
         h("div", { class: "goal-label" }, `Moves: ${c.moves}`),
@@ -69,14 +69,16 @@ export function lessonScreen(ctx, { lessonId }) {
     const next = nextLessonAfter(game, lesson.id);
     return card(h("div", { class: "finished" },
       h("div", { class: "finished-avatar" }, sirHops({ happy: true })),
-      h("h2", null, "🎉 Lesson Complete! 🎉"),
+      h("h2", null, lesson.puzzles ? "🎉 Puzzles Complete! 🎉" : "🎉 Lesson Complete! 🎉"),
       h("div", { class: "finished-stars" }, `⭐ ${stars} of ${max} stars`),
       next
         ? h("div", { class: "up-next" }, lessonIcon(next, "icon"), h("span", null, `Up next: ${next.title}`))
-        : h("p", null, "You finished every lesson! Try a Practice Match to use your new skills."),
+        : h("p", null, lesson.puzzles
+          ? "You solved every puzzle! Try a Practice Match to use your sharp eyes."
+          : "You finished every lesson! Try a Practice Match to use your new skills."),
       h("div", { class: "row" },
-        kidButton({ text: "All lessons", emoji: "📚", color: "purple", small: true, onClick: () => back() }),
-        next ? kidButton({ text: "Next lesson", emoji: "➡️", color: "green", small: true, onClick: () => replace({ name: "lesson", lessonId: next.id }) }) : null)),
+        kidButton({ text: lesson.puzzles ? "All puzzles" : "All lessons", emoji: lesson.puzzles ? "🧩" : "📚", color: "purple", small: true, onClick: () => back() }),
+        next ? kidButton({ text: lesson.puzzles ? "Next puzzles" : "Next lesson", emoji: "➡️", color: "green", small: true, onClick: () => replace({ name: "lesson", lessonId: next.id }) }) : null)),
     { color: "#FFFBEA" });
   };
 

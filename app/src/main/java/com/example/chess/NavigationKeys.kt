@@ -13,12 +13,19 @@ data class LessonMapKey(val game: String) : NavKey
 @Serializable
 data class LessonKey(val lessonId: String) : NavKey
 
+/** The chess puzzle ladder. Its sets open as a [LessonKey], like lessons. */
+@Serializable
+data object PuzzleMapKey : NavKey
+
 @Serializable
 data class PracticeSetupKey(val game: String) : NavKey
 
-/** [botId] null means two players sharing the device. [playerFirst] is White in chess, Red in checkers. */
+/**
+ * [botId] null means two players sharing the device. [playerFirst] is White in chess, Red in checkers.
+ * [positionId] is a chess practice position to start from, or null for the usual opening.
+ */
 @Serializable
-data class MatchKey(val game: String, val botId: String?, val playerFirst: Boolean = true) : NavKey
+data class MatchKey(val game: String, val botId: String?, val playerFirst: Boolean = true, val positionId: String? = null) : NavKey
 
 @Serializable
 data object SettingsKey : NavKey

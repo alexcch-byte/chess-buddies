@@ -9,7 +9,8 @@ Sir Hops, a friendly knight, walks children through short interactive lessons an
 ## Features
 
 - **28 lessons with 96 challenges:** 21 chess lessons and 7 checkers lessons, including chess strategy (see [Lessons](#lessons)).
-- **Practice matches** against five computer opponents, from very gentle to quite strong (see [Opponents](#opponents)).
+- **66 chess puzzles** in eleven sets, from "find the checkmate" to forks, pins, skewers and saving your own pieces (see [Chess puzzles](#chess-puzzles)).
+- **Practice matches** against five computer opponents, from very gentle to quite strong (see [Opponents](#opponents)). Chess can also start from a **practice position**: eight set-up games such as winning with a Queen against a lone King, or playing on when you start a Rook ahead (see [Practice positions](#practice-positions)).
 - **Play a Friend:** two players share one screen, with a **Flip board** button.
 - **Play Nearby:** two tablets, one game, over home Wi-Fi or Bluetooth, for chess and for checkers (see [Play Nearby](#play-nearby-two-tablets)). The browser version has it too, paired with an invite link (see [in the browser](#play-nearby-in-the-browser)).
 - **Coaching from Sir Hops:**
@@ -145,6 +146,36 @@ After a wrong answer, the board shows what goes wrong (for example, the opponent
 
 Using a hint caps the result at 2 stars. The best possible move count is worked out automatically for each challenge and shown as **Best**. Stars are saved on the device, and the best result per challenge is kept.
 
+## Chess puzzles
+
+The **Chess Puzzles** card on the home screen (chess only) opens 66 puzzles in eleven sets. In every puzzle you are White and it's your move. They use the same screens as the lessons, so Sir Hops reads the question out loud, a wrong answer shows what goes wrong and resets the board, and each puzzle earns up to 3 stars. Puzzle stars are counted apart from the lesson stars.
+
+| Unit | Set | Puzzles | What it teaches |
+|------|-----|--------:|-----------------|
+| Checkmate in One | Mate in One: Warm-Up | 6 | Queen, Rook, back-rank, ladder, Scholar's and smothered mates |
+| | Mate in One: Teamwork | 6 | Two pieces working together: guarding the checking piece and covering escape squares |
+| Checkmate in Two | Mate in Two: First Steps | 6 | Checks that force one reply, a Queen sacrifice, the ladder |
+| | Mate in Two: Quiet Moves | 6 | A quiet move that makes a mate nobody can stop |
+| Win Material | Free Pieces | 6 | Take the piece nothing protects |
+| | Forks | 6 | Knight, Bishop and Queen forks |
+| | Pins | 6 | Freeze an enemy piece to the King or Queen, then win it |
+| | Skewers | 6 | Check the King, then take the piece behind it |
+| | Discovered Attacks | 6 | Move one piece to unleash another with check |
+| Defend! | Save Your Piece | 6 | Move, protect or capture the attacker |
+| | Stop the Checkmate | 6 | Make room for the King, block, guard or capture the attacker |
+
+A checkmate in two has two steps: the first move has to force checkmate, Black answers (always its toughest defence), and then the child gives checkmate. Every answer in the catalog was worked out by a search and is checked again by the tests, in Kotlin and in JavaScript. A mate in two accepts every first move that forces checkmate, and the other puzzles accept every move that ties for the best score in a search of material. A search can't see everything, so a move that wins by a long plan may still be marked wrong.
+
+## Practice positions
+
+On the **Practice Match** screen, chess has a **What do you want to play?** section. Besides the usual game, you can start from a set-up position and play it out against any of the five animals. You always play White and move first, and winning one marks it with a ✅.
+
+| Group | Position | Practises |
+|-------|----------|-----------|
+| Checkmate practice | Queen Checkmate, Rook Checkmate, Two Rooks | The three basic checkmates against a lone King (and avoiding stalemate) |
+| Playing with extra pieces | Up a Queen, Up a Rook, Up a Knight | Using a lead: develop, castle and trade pieces |
+| Opening practice | Italian Game, Queen's Pawn | Taking part in a classic opening |
+
 ## Opponents
 
 | Opponent | Style | Chess search | Checkers search |
@@ -222,10 +253,15 @@ The unit tests check:
 - **Chess move generator:** compared against standard perft counts for the start position, Kiwipete and three other well-known test positions.
 - **Checkers move generator:** compared against the published counts from the opening position, up to depth 6.
 - **Lessons:** every challenge in both games starts from a legal position and can be solved. Every puzzle has at least one wrong answer, unless only one move is legal.
+- **Chess puzzles and practice positions:** every puzzle's answers are worked out again by a search of material (a checkmate in two must force mate against every reply), and the practice positions are legal with White to move.
 - **Chess bots:** every bot plays only legal moves, the stronger bots find mate-in-one and grab a hanging queen, and the search wins a king-and-queen endgame.
 - **Checkers bots:** every bot plays only legal moves, the search finds the double jump, and it beats a random player.
 - **Coach helpers:** hanging pieces, mate threats, and explanations of illegal moves.
 - **Play Nearby:** two sessions talking over real sockets on the test computer: joining, wrong and locked-out picture codes, version mismatch, a full game, dropouts and reconnecting, catching up after a lost move, playing again and leaving. The beacon, the picture-code proof and the catch-up rule have their own tests. Bluetooth and the screens need real tablets and are not covered.
+
+## Adding puzzles
+
+Puzzles live in `lessons/PuzzleCatalog.kt` (and `docs/play/js/lessons/puzzles.js` for the web). Each is a position with White to move, the words, and the answers. To find the answers for a new position, run `node web-tests/puzzle-check.mjs "<fen>"`. It lists every checkmate in one, every first move that forces a checkmate in two, and the moves a search rates best. Copy those into both catalogs, then run `./gradlew :app:testDebugUnitTest` and `node --test web-tests/puzzles.test.mjs`. The tests fail if the answers don't match. Practice positions are in `lessons/PracticePositions.kt` and `docs/play/js/lessons/positions.js`.
 
 ## Adding lessons
 
@@ -242,7 +278,7 @@ Chess Buddies also runs in a browser: <https://alexcch-byte.github.io/chess-budd
 
 ```bash
 python -m http.server 8765 --directory docs   # then open http://localhost:8765/play/
-node --test web-tests/chess.test.mjs web-tests/checkers.test.mjs web-tests/lessons.test.mjs web-tests/narrator.test.mjs web-tests/nearby.test.mjs web-tests/qr.test.mjs web-tests/qr-scan.test.mjs
+node --test web-tests/*.test.mjs
 ```
 
 The Node tests port the app's tests (move-generation counts, bot behaviour, and that every lesson is solvable), so the two versions are held to the same standard. `nearby.test.mjs` runs the web Play Nearby session over in-memory links (a port of the app's session tests), checks the invite codes, and plays whole chess and checkers games through the real controllers on both sides. The WebRTC connection itself needs a real browser and isn't covered there.
@@ -253,7 +289,7 @@ The Node tests port the app's tests (move-generation counts, bot behaviour, and 
 app/src/main/java/com/example/chess/
   engine/         Chess rules, notation, evaluation, alpha-beta AI, coach helpers
   checkers/       Checkers rules, AI, coach helpers, checkers lessons
-  lessons/        Chess lesson model, goals, solver and catalog
+  lessons/        Chess lesson model, goals, solver and catalog; the puzzle ladder; practice positions
   data/           Saved progress and settings, game selection
   audio/          Synthesized sound effects and the text-to-speech narrator
   net/            Play Nearby: Wi-Fi beacon, Bluetooth, picture code, the two-tablet session

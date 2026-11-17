@@ -43,6 +43,12 @@ sealed interface Goal {
 
     /** Strategy puzzles: pick the sensible move. Any of the listed moves (UCI, e.g. "e2e4") solves it. */
     data class PlayMove(val moves: Set<String>) : Goal
+
+    /**
+     * A puzzle in two steps: one of these first moves (UCI) forces checkmate. Black then answers, and the second move
+     * must be checkmate. Any checkmate counts for the second move.
+     */
+    data class MateInTwo(val moves: Set<String>) : Goal
 }
 
 data class Challenge(
@@ -55,6 +61,10 @@ data class Challenge(
     val safeOnly: Boolean = false,
     /** Shown when a one-shot puzzle gets a wrong answer (otherwise a goal-specific message). */
     val wrongText: String? = null,
+    /** Names the goal on the side panel, instead of the usual wording for the goal. Puzzles use this. */
+    val label: String? = null,
+    /** Explains the idea once the challenge is solved. Puzzles use this. */
+    val solvedText: String? = null,
 )
 
 /** What every lesson has, whichever game it teaches. */
@@ -64,6 +74,8 @@ interface LessonInfo {
     val tagline: String
     val intro: List<String>
     val challengeCount: Int
+    /** True for a set of puzzles from the Puzzles menu, which count their stars apart from the lessons. */
+    val puzzles: Boolean get() = false
 }
 
 data class Lesson(
@@ -74,6 +86,7 @@ data class Lesson(
     val icon: Int,
     override val intro: List<String>,
     val challenges: List<Challenge>,
+    override val puzzles: Boolean = false,
 ) : LessonInfo {
     override val challengeCount: Int get() = challenges.size
 }
@@ -123,6 +136,26 @@ object LessonRules {
         after.isAttacked(move.to, byWhite = after.whiteToMove)
 
     private fun moverIsWhite(after: Position) = !after.whiteToMove
+
+    /** Every legal move that checkmates at once. */
+    fun matingMoves(pos: Position): List<Move> = pos.legalMoves().filter { pos.makeMove(it).isCheckmate() }
+
+    /**
+     * The answer Black plays to the first move of a mate in two: the reply that leaves the fewest ways to checkmate,
+     * and the first by name if several do. The puzzle tests use this too, so the board always shows the same reply.
+     */
+    fun defenderReply(pos: Position): Move? {
+        var best: Move? = null
+        var bestCount = Int.MAX_VALUE
+        for (reply in pos.legalMoves().sortedBy { it.uci() }) {
+            val count = matingMoves(pos.makeMove(reply)).size
+            if (count < bestCount) {
+                best = reply
+                bestCount = count
+            }
+        }
+        return best
+    }
 
     fun isSafeFork(after: Position, sq: Int): Boolean {
         val mover = after[sq]

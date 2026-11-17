@@ -66,6 +66,9 @@ class LessonController(
 
     private var mistakes = 0
     private var usedHint = false
+
+    /** For a mate in two: 0 while the first move is still to be found, 1 once Black has answered. */
+    private var stage = 0
     private var job: Job? = null
     private var hintJob: Job? = null
 
@@ -81,7 +84,7 @@ class LessonController(
     override val isMultiMove: Boolean get() = challenge.goal.multiMove
 
     override val goalLabel: String
-        get() = when (val goal = challenge.goal) {
+        get() = challenge.label ?: when (val goal = challenge.goal) {
             is Goal.CollectStars -> "⭐ ${goal.stars.size - starsLeft.size} of ${goal.stars.size} stars"
             Goal.CaptureAll -> "Capture them all!"
             Goal.Promote -> "Promote your pawn"
@@ -93,6 +96,7 @@ class LessonController(
             Goal.EnPassant -> "Capture en passant"
             Goal.Fork -> "Find the fork"
             is Goal.PlayMove -> "Find the best move"
+            is Goal.MateInTwo -> "Find checkmate in two"
         }
 
     /** A piece to demonstrate during the intro: the first piece of the side to move. */
@@ -118,7 +122,8 @@ class LessonController(
         } else {
             phase = LessonPhase.FINISHED
             mood = Mood.HAPPY
-            coachText = "You finished \"${lesson.title}\"! You're becoming a real chess player!"
+            coachText = if (lesson.puzzles) "You solved every puzzle in \"${lesson.title}\"! Sharp thinking!"
+            else "You finished \"${lesson.title}\"! You're becoming a real chess player!"
             sound.play(Effect.WIN)
         }
     }
@@ -130,6 +135,7 @@ class LessonController(
         index = i
         mistakes = 0
         usedHint = false
+        stage = 0
         resetBoardState()
         val c = challenge
         coachText = c.instruction
@@ -209,11 +215,17 @@ class LessonController(
         val pos = position
         val c = challenge
         val stars = starsLeft
+        val stageNow = stage
         hintJob?.cancel()
         hintJob = scope.launch {
             val move = withContext(Dispatchers.Default) {
-                if (c.goal.multiMove) LessonSolver.solveMultiMove(pos, c.goal, stars, c.safeOnly)?.firstMove
-                else LessonSolver.solveOneShot(pos, c.goal)
+                val goal = c.goal
+                when {
+                    goal is Goal.MateInTwo ->
+                        if (stageNow == 0) pos.findMove(goal.moves.sorted().first()) else LessonRules.matingMoves(pos).firstOrNull()
+                    goal.multiMove -> LessonSolver.solveMultiMove(pos, goal, stars, c.safeOnly)?.firstMove
+                    else -> LessonSolver.solveOneShot(pos, goal)
+                }
             }
             if (move != null && position === pos) {
                 hint = move
@@ -239,7 +251,54 @@ class LessonController(
             }
         )
         val goal = challenge.goal
-        if (goal.multiMove) playMultiMoveStep(move, after) else checkPuzzleAnswer(before, move, after)
+        when {
+            goal is Goal.MateInTwo -> playMateInTwoStep(goal, move, after)
+            goal.multiMove -> playMultiMoveStep(move, after)
+            else -> checkPuzzleAnswer(before, move, after)
+        }
+    }
+
+    /** A puzzle in two steps: the first move has to force checkmate, then Black answers, then the child gives checkmate. */
+    private fun playMateInTwoStep(goal: Goal.MateInTwo, move: Move, after: Position) {
+        val c = challenge
+        position = after
+        if (stage == 0 && move.uci() in goal.moves) {
+            stage = 1
+            phase = LessonPhase.BUSY
+            mood = Mood.NORMAL
+            if (after.inCheck()) sound.play(Effect.CHECK)
+            coachText = "Good move! Black has to answer…"
+            job = scope.launch {
+                delay(900)
+                LessonRules.defenderReply(after)?.let { reply ->
+                    slide(after, reply)
+                    sound.play(if (reply.isCapture) Effect.CAPTURE else Effect.MOVE)
+                }
+                delay(500)
+                phase = LessonPhase.PLAYING
+                coachText = "Black answered. Now give checkmate!"
+            }
+            return
+        }
+        if (stage == 1 && after.isCheckmate()) {
+            if (after.inCheck()) sound.play(Effect.CHECK)
+            solved()
+            return
+        }
+        mistakes++
+        phase = LessonPhase.BUSY
+        mood = Mood.OOPS
+        coachText = when {
+            stage == 0 -> c.wrongText ?: "Not quite! Look for a move that leads to checkmate on your next turn."
+            after.isStalemate() -> "Oh no, that's stalemate! The King can't move but isn't in check, so it's a tie. Let's try again!"
+            else -> "That's not checkmate yet. Let's try again from the start!"
+        }
+        wrongSquare = move.to
+        job = scope.launch {
+            sound.play(Effect.OOPS)
+            delay(1300)
+            retry()
+        }
     }
 
     private fun playMultiMoveStep(move: Move, after: Position) {
@@ -316,6 +375,7 @@ class LessonController(
     /** Back to the start of the current challenge, keeping the mistake count. */
     private fun retry() {
         resetBoardState()
+        stage = 0
         position = startingPosition
         lastMove = setupMove
         starsLeft = (challenge.goal as? Goal.CollectStars)?.stars.orEmpty()
@@ -344,7 +404,7 @@ class LessonController(
         earned = stars.coerceIn(1, 3)
         progress.recordStars(lesson.id, index, earned)
         mood = Mood.HAPPY
-        coachText = PRAISE.random()
+        coachText = challenge.solvedText?.let { "${PRAISE.random()} $it" } ?: PRAISE.random()
         sound.play(Effect.SUCCESS)
     }
 

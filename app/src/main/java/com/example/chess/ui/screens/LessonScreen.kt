@@ -40,6 +40,7 @@ import com.example.chess.data.GameKind
 import com.example.chess.data.ProgressStore
 import com.example.chess.lessons.Lesson
 import com.example.chess.lessons.LessonInfo
+import com.example.chess.lessons.PuzzleCatalog
 import com.example.chess.theme.Kid
 import com.example.chess.ui.board.BoardDecor
 import com.example.chess.ui.board.CheckerIcon
@@ -77,7 +78,8 @@ fun ChessLessonScreen(
 ) {
     val scope = rememberCoroutineScope()
     val c = remember(lesson.id) { LessonController(lesson, scope, sound, progress) }
-    LessonScreen(c, progress, GameKind.CHESS.nextLessonAfter(lesson.id), onNextLesson, onBack) { modifier ->
+    val next = if (lesson.puzzles) PuzzleCatalog.nextAfter(lesson.id) else GameKind.CHESS.nextLessonAfter(lesson.id)
+    LessonScreen(c, progress, next, onNextLesson, onBack) { modifier ->
         ChessBoard(
             position = c.position,
             onMove = c::onBoardMove,
@@ -218,7 +220,7 @@ private fun PlayControls(s: LessonSession) {
         KidCard(Modifier.fillMaxWidth()) {
             Row(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Challenge ${s.index + 1} of ${s.challengeCount}", style = MaterialTheme.typography.labelMedium, color = Kid.InkSoft)
+                    Text("${if (s.lesson.puzzles) "Puzzle" else "Challenge"} ${s.index + 1} of ${s.challengeCount}", style = MaterialTheme.typography.labelMedium, color = Kid.InkSoft)
                     Text(s.goalLabel, style = MaterialTheme.typography.titleMedium, color = Kid.Ink)
                 }
                 if (s.isMultiMove) {
@@ -269,7 +271,7 @@ private fun FinishedCard(
                 SirHopsCoachAvatar(mood = Mood.HAPPY, modifier = Modifier.size(68.dp), celebrating = true)
             }
             Spacer(Modifier.height(8.dp))
-            Text("🎉 Lesson Complete! 🎉", style = MaterialTheme.typography.headlineSmall, color = Kid.Ink, textAlign = TextAlign.Center)
+            Text(if (s.lesson.puzzles) "🎉 Puzzles Complete! 🎉" else "🎉 Lesson Complete! 🎉", style = MaterialTheme.typography.headlineSmall, color = Kid.Ink, textAlign = TextAlign.Center)
             Spacer(Modifier.height(6.dp))
             Text("⭐ $stars of $max stars", style = MaterialTheme.typography.titleMedium, color = Kid.InkSoft)
             Spacer(Modifier.height(16.dp))
@@ -281,7 +283,8 @@ private fun FinishedCard(
                 }
             } else {
                 Text(
-                    "You finished every lesson! Try a Practice Match to use your new skills.",
+                    if (s.lesson.puzzles) "You solved every puzzle! Try a Practice Match to use your sharp eyes."
+                    else "You finished every lesson! Try a Practice Match to use your new skills.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = Kid.Ink,
                     textAlign = TextAlign.Center,
@@ -289,9 +292,9 @@ private fun FinishedCard(
             }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                KidButton("All lessons", onBack, emoji = "📚", color = Kid.Purple, shade = Kid.PurpleDark, small = true)
+                KidButton(if (s.lesson.puzzles) "All puzzles" else "All lessons", onBack, emoji = if (s.lesson.puzzles) "🧩" else "📚", color = Kid.Purple, shade = Kid.PurpleDark, small = true)
                 if (next != null) {
-                    KidButton("Next lesson", { onNextLesson(next) }, emoji = "➡️", color = Kid.Green, shade = Kid.GreenDark, small = true)
+                    KidButton(if (s.lesson.puzzles) "Next puzzles" else "Next lesson", { onNextLesson(next) }, emoji = "➡️", color = Kid.Green, shade = Kid.GreenDark, small = true)
                 }
             }
         }

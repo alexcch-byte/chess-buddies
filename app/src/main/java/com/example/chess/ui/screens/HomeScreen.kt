@@ -57,6 +57,7 @@ import com.example.chess.ui.components.SirHopsCoachAvatar
 fun HomeScreen(
     progress: ProgressStore,
     onLearn: (GameKind) -> Unit,
+    onPuzzles: () -> Unit,
     onPractice: (GameKind) -> Unit,
     onFriend: (GameKind) -> Unit,
     onNearby: (GameKind) -> Unit,
@@ -64,6 +65,7 @@ fun HomeScreen(
 ) {
     val game = progress.selectedGame
     val next = progress.nextLesson(game)
+    val nextPuzzle = progress.nextPuzzleSet()
     KidScreen {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth > maxHeight && maxWidth > 700.dp
@@ -80,6 +82,17 @@ fun HomeScreen(
                         onClick = { onLearn(game) },
                         avatar = { SirHopsCoachAvatar(mood = Mood.HAPPY, modifier = Modifier.size(52.dp)) },
                     )
+                    if (game == GameKind.CHESS) {
+                        MenuCard(
+                            emoji = "🧩",
+                            title = "Chess Puzzles",
+                            subtitle = nextPuzzle?.let { "Next up: ${it.title}" } ?: "All puzzles solved. Wow!",
+                            color = Kid.Red,
+                            shade = Color(0xFFB83B3B),
+                            badge = "⭐ ${progress.puzzleStars()} / ${progress.puzzleMaxStars()}",
+                            onClick = onPuzzles,
+                        )
+                    }
                     MenuCard(
                         emoji = "🦊",
                         title = "Practice Match",
@@ -120,7 +133,7 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(40.dp),
                 ) {
                     Hero(game, Modifier.weight(1f))
-                    // Four cards are taller than a landscape tablet screen, so the menu has to scroll.
+                    // Five cards are taller than a landscape tablet screen, so the menu has to scroll.
                     menu(Modifier.weight(1f).verticalScroll(rememberScrollState()))
                 }
             } else {

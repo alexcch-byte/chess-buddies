@@ -7,7 +7,8 @@ import { THEMES } from "../ui/board.js";
 import { BOTS, botById } from "../chess/ai.js";
 import { KNIGHT, KING } from "../chess/position.js";
 import { Checker } from "../checkers/checkers.js";
-import { GAMES } from "../lessons/catalog.js";
+import { GAMES, PUZZLES } from "../lessons/catalog.js";
+import { PRACTICE_GROUPS } from "../lessons/positions.js";
 
 // ---------- Home ----------
 
@@ -46,6 +47,7 @@ export function homeScreen(ctx) {
   const render = () => {
     const game = progress.selectedGame;
     const next = progress.nextLesson(game);
+    const nextPuzzle = progress.nextPuzzleSet();
     const title = GAMES[game].title;
     const menu = h("div", { class: "menu" },
       gameSwitcher(game, (g) => { progress.selectedGame = g; }),
@@ -56,6 +58,12 @@ export function homeScreen(ctx) {
         avatar: sirHops({ happy: true, cls: "avatar" }),
         onClick: () => navigate({ name: "lessons", game }),
       }),
+      game === "chess" ? menuCard({
+        emoji: "🧩", title: "Chess Puzzles", color: "red",
+        subtitle: nextPuzzle ? `Next up: ${nextPuzzle.title}` : "All puzzles solved. Wow!",
+        badgeText: `⭐ ${progress.puzzleStars()} / ${progress.puzzleMaxStars()}`,
+        onClick: () => navigate({ name: "lessons", game, puzzles: true }),
+      }) : null,
       menuCard({
         emoji: "🦊", title: "Practice Match", color: "green",
         subtitle: `Play ${title.toLowerCase()} with the forest friends`,
@@ -86,14 +94,14 @@ export function homeScreen(ctx) {
 
 const UNIT_COLORS = ["#6C5CE7", "#FF9F43", "#E55353", "#0984E3", "#00B894"];
 
-function lessonCard({ number, lesson, color, stars, maxStars, isNext, finished, onClick }) {
+function lessonCard({ number, lesson, color, noun = "Lesson", stars, maxStars, isNext, finished, onClick }) {
   const pct = maxStars === 0 ? 0 : Math.round((stars / maxStars) * 100);
   const ribbon = isNext ? badge("Next!", "orange") : finished ? badge(stars === maxStars ? "Perfect!" : "Done!", "green") : null;
   return h("div", { class: "lesson-card-wrap" },
     h("button", { class: `lesson-card${isNext ? " next" : ""}`, type: "button", onclick: onClick },
       h("div", { class: "lesson-icon", style: { background: color + "2E" } }, lessonIcon(lesson, "icon")),
       h("div", { class: "lesson-text" },
-        h("div", { class: "lesson-num", style: { color } }, `Lesson ${number}`),
+        h("div", { class: "lesson-num", style: { color } }, `${noun} ${number}`),
         h("div", { class: "lesson-title" }, lesson.title),
         h("div", { class: "lesson-tag" }, lesson.tagline),
         h("div", { class: "lesson-progress" },
@@ -102,19 +110,21 @@ function lessonCard({ number, lesson, color, stars, maxStars, isNext, finished, 
     ribbon);
 }
 
-export function lessonMapScreen(ctx, { game }) {
+export function lessonMapScreen(ctx, { game, puzzles = false }) {
   const { progress, navigate, back } = ctx;
   const root = h("div", { class: "screen" });
   const render = () => {
-    const g = GAMES[game];
-    const next = progress.nextLesson(game);
+    const g = puzzles ? PUZZLES : GAMES[game];
+    const next = puzzles ? progress.nextPuzzleSet() : progress.nextLesson(game);
+    const stars = puzzles ? progress.puzzleStars() : progress.totalStars(game);
+    const maxStars = puzzles ? progress.puzzleMaxStars() : progress.maxStars(game);
     let number = 0;
     const sections = g.units.map((unit, ui) => {
       const color = UNIT_COLORS[ui % UNIT_COLORS.length];
       return [
-        h("div", { class: "unit-head" }, h("span", { class: "unit-emoji" }, unit.emoji), h("span", null, `Unit ${ui + 1}: ${unit.title}`)),
+        h("div", { class: "unit-head" }, h("span", { class: "unit-emoji" }, unit.emoji), h("span", null, puzzles ? unit.title : `Unit ${ui + 1}: ${unit.title}`)),
         h("div", { class: "grid lessons" }, unit.lessons.map((lesson) => lessonCard({
-          number: ++number, lesson, color,
+          number: ++number, lesson, color, noun: puzzles ? "Puzzle set" : "Lesson",
           stars: progress.lessonStars(lesson), maxStars: progress.lessonMaxStars(lesson),
           isNext: next === lesson, finished: progress.isLessonFinished(lesson),
           onClick: () => navigate({ name: "lesson", lessonId: lesson.id }),
@@ -122,11 +132,12 @@ export function lessonMapScreen(ctx, { game }) {
       ];
     });
     root.replaceChildren(
-      topBar(`${g.title} Lessons`, back, countPill("⭐", `${progress.totalStars(game)} / ${progress.maxStars(game)}`)),
+      topBar(puzzles ? g.title : `${g.title} Lessons`, back, countPill("⭐", `${stars} / ${maxStars}`)),
       h("div", { class: "scroll pad" }, sections));
   };
   render();
-  return { el: root, destroy() {} };
+  const unsub = progress.subscribe(render);
+  return { el: root, destroy: unsub };
 }
 
 // ---------- Practice setup ----------
@@ -134,11 +145,22 @@ export function lessonMapScreen(ctx, { game }) {
 const BOT_BG = { bunny: "#FFECEF", kitten: "#FFF0E0", fox: "#FFF2DC", owl: "#EBF3FF", dragon: "#E2F9F5" };
 const levelLabel = (level) => "★".repeat(level) + "☆".repeat(5 - level);
 
+/** One choice in "What do you want to play?": the usual game, or a set-up position to practise. */
+function positionCard({ emoji, title, blurb, wins, selected, onClick }) {
+  return h("button", {
+    class: `pos-card${selected ? " selected" : ""}`, type: "button", role: "radio", "aria-checked": String(selected), onclick: onClick,
+  },
+  h("span", { class: "pos-emoji", "aria-hidden": "true" }, emoji),
+  h("span", { class: "pos-text" }, h("span", { class: "pos-title" }, title), h("span", { class: "pos-blurb" }, blurb)),
+  wins > 0 ? h("span", { class: "pos-done", title: `You won ${wins} ${wins === 1 ? "time" : "times"}` }, "✅") : null);
+}
+
 export function practiceSetupScreen(ctx, { game }) {
   const { progress, navigate, back } = ctx;
   const root = h("div", { class: "screen" });
   let botId = "bunny";
   let color = "first";
+  let positionId = null; // chess only: null is the usual game from the opening
   const render = () => {
     const bot = botById(botId);
     const botCards = BOTS.map((b) => {
@@ -165,16 +187,37 @@ export function practiceSetupScreen(ctx, { game }) {
         onclick: () => { color = choice; render(); },
       }, icon, h("span", null, label));
     });
+
+    // Chess can also start from a practice position. Those always have you playing White, so the colour choice goes away.
+    const positions = game !== "chess" ? [] : [
+      sectionLabel("What do you want to play?"),
+      h("div", { class: "grid positions" },
+        positionCard({ emoji: "♟️", title: "A normal game", blurb: "Start from the usual opening", wins: 0, selected: positionId === null, onClick: () => { positionId = null; render(); } })),
+      PRACTICE_GROUPS.map((group) => [
+        h("div", { class: "pos-group" }, h("span", { "aria-hidden": "true" }, group.emoji), h("span", null, group.title)),
+        h("div", { class: "grid positions" }, group.items.map((it) => positionCard({
+          emoji: it.emoji, title: it.title, blurb: it.blurb, wins: progress.positionWins(it.id), selected: positionId === it.id,
+          onClick: () => { positionId = it.id; render(); },
+        }))),
+      ]),
+    ];
+    const positionPicked = game === "chess" && positionId !== null;
     root.replaceChildren(
       topBar(`${GAMES[game].title} Practice`, back),
       h("div", { class: "scroll pad" },
         sectionLabel("Choose your opponent"),
         h("div", { class: "grid bots" }, botCards),
-        sectionLabel(game === "chess" ? "Choose your pieces" : "Choose your checkers"),
-        h("div", { class: "chips" }, chips),
+        positions,
+        positionPicked ? h("p", { class: "fine pos-note" }, "In a practice position you always play White and move first.") : [
+          sectionLabel(game === "chess" ? "Choose your pieces" : "Choose your checkers"),
+          h("div", { class: "chips" }, chips),
+        ],
         kidButton({
           text: `Play ${bot.displayName.split(" ")[0]}!`, emoji: game === "chess" ? "♟️" : "🔴", color: "green", wide: true,
-          onClick: () => navigate({ name: "match", game, botId: bot.id, playerFirst: color === "first" ? true : color === "second" ? false : Math.random() < 0.5 }),
+          onClick: () => navigate({
+            name: "match", game, botId: bot.id, positionId: positionPicked ? positionId : null,
+            playerFirst: positionPicked || color === "first" ? true : color === "second" ? false : Math.random() < 0.5,
+          }),
         })));
   };
   render();

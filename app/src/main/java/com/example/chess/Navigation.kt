@@ -19,6 +19,8 @@ import com.example.chess.data.ProgressStore
 import com.example.chess.engine.Bot
 import com.example.chess.lessons.LessonCatalog
 import com.example.chess.lessons.LessonInfo
+import com.example.chess.lessons.PracticePositions
+import com.example.chess.lessons.PuzzleCatalog
 import com.example.chess.ui.screens.CheckersLessonScreen
 import com.example.chess.ui.screens.CheckersMatchScreen
 import com.example.chess.ui.screens.ChessLessonScreen
@@ -28,6 +30,7 @@ import com.example.chess.ui.screens.LessonMapScreen
 import com.example.chess.ui.screens.NearbyController
 import com.example.chess.ui.screens.NearbyScreen
 import com.example.chess.ui.screens.PracticeSetupScreen
+import com.example.chess.ui.screens.PuzzleMapScreen
 import com.example.chess.ui.screens.SettingsScreen
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
@@ -67,6 +70,7 @@ fun MainNavigation() {
                 HomeScreen(
                     progress = progress,
                     onLearn = { backStack.add(LessonMapKey(it.id)) },
+                    onPuzzles = { backStack.add(PuzzleMapKey) },
                     onPractice = { backStack.add(PracticeSetupKey(it.id)) },
                     onFriend = { backStack.add(MatchKey(it.id, botId = null)) },
                     onNearby = { backStack.add(NearbyKey(it.id)) },
@@ -77,6 +81,14 @@ fun MainNavigation() {
             entry<LessonMapKey> { key ->
                 LessonMapScreen(
                     game = GameKind.byId(key.game),
+                    progress = progress,
+                    onOpenLesson = { backStack.add(LessonKey(it.id)) },
+                    onBack = navigateBack,
+                )
+            }
+
+            entry<PuzzleMapKey> {
+                PuzzleMapScreen(
                     progress = progress,
                     onOpenLesson = { backStack.add(LessonKey(it.id)) },
                     onBack = navigateBack,
@@ -99,7 +111,7 @@ fun MainNavigation() {
                     )
                 } else {
                     ChessLessonScreen(
-                        lesson = LessonCatalog.byId(key.lessonId) ?: LessonCatalog.lessons.first(),
+                        lesson = PuzzleCatalog.byId(key.lessonId) ?: LessonCatalog.byId(key.lessonId) ?: LessonCatalog.lessons.first(),
                         progress = progress,
                         sound = sound,
                         onNextLesson = openNext,
@@ -113,7 +125,7 @@ fun MainNavigation() {
                 PracticeSetupScreen(
                     game = game,
                     progress = progress,
-                    onStart = { bot, playerFirst -> backStack.add(MatchKey(game.id, bot.id, playerFirst)) },
+                    onStart = { bot, playerFirst, positionId -> backStack.add(MatchKey(game.id, bot.id, playerFirst, positionId)) },
                     onBack = navigateBack,
                 )
             }
@@ -121,7 +133,10 @@ fun MainNavigation() {
             entry<MatchKey> { key ->
                 val bot = key.botId?.let { Bot.byId(it) }
                 when (GameKind.byId(key.game)) {
-                    GameKind.CHESS -> ChessMatchScreen(bot, key.playerFirst, progress, sound, onBack = navigateBack)
+                    GameKind.CHESS -> ChessMatchScreen(
+                        bot, key.playerFirst, progress, sound, onBack = navigateBack,
+                        practice = PracticePositions.byId(key.positionId),
+                    )
                     GameKind.CHECKERS -> CheckersMatchScreen(bot, key.playerFirst, progress, sound, onBack = navigateBack)
                 }
             }

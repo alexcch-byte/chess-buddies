@@ -50,6 +50,7 @@ import com.example.chess.engine.Bot
 import com.example.chess.engine.Coach
 import com.example.chess.engine.Piece
 import com.example.chess.engine.Position
+import com.example.chess.lessons.PracticePosition
 import com.example.chess.net.NearbySession
 import com.example.chess.theme.Kid
 import com.example.chess.ui.board.BoardDecor
@@ -79,12 +80,14 @@ fun ChessMatchScreen(
     onBack: () -> Unit,
     /** Set to play a friend on another tablet. */
     nearby: NearbySession? = null,
+    /** A practice position to start from instead of the usual opening. */
+    practice: PracticePosition? = null,
 ) {
     val scope = rememberCoroutineScope()
-    val c = remember(bot, playerWhite, nearby) { MatchController(bot, playerWhite, scope, sound, progress, nearby) }
+    val c = remember(bot, playerWhite, nearby, practice) { MatchController(bot, playerWhite, scope, sound, progress, nearby, practice) }
     MatchScreen(
         session = c,
-        title = if (nearby != null) "Chess Nearby" else if (bot == null) "Chess with a Friend" else "Chess Practice",
+        title = practice?.title ?: if (nearby != null) "Chess Nearby" else if (bot == null) "Chess with a Friend" else "Chess Practice",
         onBack = onBack,
         board = { modifier ->
             val pos = c.position
@@ -108,7 +111,7 @@ fun ChessMatchScreen(
             )
         },
         sideIcon = { white, modifier -> PieceIcon(Piece.make(Piece.KING, white), modifier) },
-        captured = { white -> ChessCapturedRow(c.position, byWhite = white) },
+        captured = { white -> ChessCapturedRow(c.position, c.startPosition, byWhite = white) },
     )
     c.pendingPromotion?.let {
         PromotionDialog(white = c.position.whiteToMove, onPick = c::choosePromotion, onDismiss = c::cancelPromotion)
@@ -376,12 +379,12 @@ private fun CapturedIcons(count: Int, lead: Int, icon: @Composable (Int) -> Unit
 
 /** Pieces [byWhite] has captured, plus a "+N" if that side is ahead in points. */
 @Composable
-private fun ChessCapturedRow(pos: Position, byWhite: Boolean) {
+private fun ChessCapturedRow(pos: Position, start: Position, byWhite: Boolean) {
     val pieces = remember(pos, byWhite) {
-        val start = mapOf(Piece.QUEEN to 1, Piece.ROOK to 2, Piece.BISHOP to 2, Piece.KNIGHT to 2, Piece.PAWN to 8)
-        start.flatMap { (type, count) ->
+        // Counted from where this game began, which isn't always the usual opening (practice positions start short of pieces).
+        listOf(Piece.QUEEN, Piece.ROOK, Piece.BISHOP, Piece.KNIGHT, Piece.PAWN).flatMap { type ->
             val piece = Piece.make(type, !byWhite)
-            List((count - pos.count(piece)).coerceAtLeast(0)) { piece }
+            List((start.count(piece) - pos.count(piece)).coerceAtLeast(0)) { piece }
         }
     }
     CapturedIcons(pieces.size, pos.materialPoints(byWhite) - pos.materialPoints(!byWhite)) { i ->

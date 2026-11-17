@@ -1,5 +1,5 @@
 // Runs one chess lesson: the intro pages, then each challenge in turn. Port of LessonController.kt.
-import { Piece, isCapture } from "../chess/position.js";
+import { Piece, isCapture, uci } from "../chess/position.js";
 import { explainIllegal } from "../chess/coach.js";
 import { LessonRules, LessonSolver } from "../lessons/chess-lessons.js";
 import { sleep, pick } from "../ui/dom.js";
@@ -28,6 +28,8 @@ export class ChessLessonController extends Controller {
     this.pendingPromotion = null;
     this.mistakes = 0;
     this.usedHint = false;
+    /** For a mate in two: 0 while the first move is still to be found, 1 once Black has answered. */
+    this.stage = 0;
     this.token = 0; // changes whenever a challenge (re)starts, so late results can be ignored
     this.animationId = 0;
     this.startingPosition = this.position;
@@ -42,6 +44,7 @@ export class ChessLessonController extends Controller {
 
   get goalLabel() {
     const goal = this.challenge.goal;
+    if (this.challenge.label) return this.challenge.label;
     switch (goal.kind) {
       case "stars": return `⭐ ${goal.stars.size - this.starsLeft.size} of ${goal.stars.size} stars`;
       case "captureAll": return "Capture them all!";
@@ -54,6 +57,7 @@ export class ChessLessonController extends Controller {
       case "enPassant": return "Capture en passant";
       case "fork": return "Find the fork";
       case "playMove": return "Find the best move";
+      case "mateInTwo": return "Find checkmate in two";
       default: return "";
     }
   }
@@ -81,7 +85,9 @@ export class ChessLessonController extends Controller {
     if (this.index + 1 < this.challengeCount) { this.startChallenge(this.index + 1); return; }
     this.phase = LessonPhase.FINISHED;
     this.mood = Mood.HAPPY;
-    this.coachText = `You finished "${this.lesson.title}"! You're becoming a real chess player!`;
+    this.coachText = this.lesson.puzzles
+      ? `You solved every puzzle in "${this.lesson.title}"! Sharp thinking!`
+      : `You finished "${this.lesson.title}"! You're becoming a real chess player!`;
     this.sound.play("win");
     this.emit();
   }
@@ -91,6 +97,7 @@ export class ChessLessonController extends Controller {
     this.index = i;
     this.mistakes = 0;
     this.usedHint = false;
+    this.stage = 0;
     this.#resetBoardState();
     const c = this.challenge;
     this.coachText = c.instruction;
@@ -167,9 +174,13 @@ export class ChessLessonController extends Controller {
     if (this.phase !== LessonPhase.PLAYING) return;
     this.usedHint = true;
     const pos = this.position, c = this.challenge, stars = this.starsLeft;
-    const m = await later(() => (c.goal.multiMove
-      ? LessonSolver.solveMultiMove(pos, c.goal, stars, c.safeOnly)?.firstMove
-      : LessonSolver.solveOneShot(pos, c.goal)));
+    const stage = this.stage;
+    const m = await later(() => {
+      if (c.goal.kind === "mateInTwo") return stage === 0 ? pos.findMove([...c.goal.moves].sort()[0]) : LessonRules.matingMoves(pos)[0] ?? null;
+      return c.goal.multiMove
+        ? LessonSolver.solveMultiMove(pos, c.goal, stars, c.safeOnly)?.firstMove
+        : LessonSolver.solveOneShot(pos, c.goal);
+    });
     if (m && this.position === pos && !this.dead) {
       this.hint = m;
       this.mood = Mood.NORMAL;
@@ -187,8 +198,55 @@ export class ChessLessonController extends Controller {
     this.animation = dragged ? null : { move: m, before, id: ++this.animationId };
     this.moves++;
     this.sound.play(m.promotion ? "promote" : isCapture(m) ? "capture" : "move");
-    if (this.challenge.goal.multiMove) this.#multiMoveStep(m, after);
+    if (this.challenge.goal.kind === "mateInTwo") this.#mateInTwoStep(m, after);
+    else if (this.challenge.goal.multiMove) this.#multiMoveStep(m, after);
     else this.#checkPuzzleAnswer(before, m, after);
+  }
+
+  /** A puzzle in two steps: the first move has to force checkmate, then Black answers, then the child gives checkmate. */
+  #mateInTwoStep(m, after) {
+    const c = this.challenge;
+    const my = this.token;
+    this.position = after;
+    if (this.stage === 0 && c.goal.moves.has(uci(m))) {
+      this.stage = 1;
+      this.phase = LessonPhase.BUSY;
+      this.mood = Mood.NORMAL;
+      if (after.inCheck()) this.sound.play("check");
+      this.coachText = "Good move! Black has to answer…";
+      this.emit();
+      (async () => {
+        await sleep(900); if (this.token !== my || this.dead) return;
+        const reply = LessonRules.defenderReply(after);
+        if (reply) { this.#slide(after, reply); this.sound.play(isCapture(reply) ? "capture" : "move"); }
+        this.emit();
+        await sleep(500); if (this.token !== my || this.dead) return;
+        this.phase = LessonPhase.PLAYING;
+        this.coachText = "Black answered. Now give checkmate!";
+        this.emit();
+      })();
+      return;
+    }
+    if (this.stage === 1 && after.isCheckmate()) {
+      if (after.inCheck()) this.sound.play("check");
+      this.#solved();
+      return;
+    }
+    this.mistakes++;
+    this.phase = LessonPhase.BUSY;
+    this.mood = Mood.OOPS;
+    this.coachText = this.stage === 0
+      ? (c.wrongText ?? "Not quite! Look for a move that leads to checkmate on your next turn.")
+      : after.isStalemate()
+        ? "Oh no, that's stalemate! The King can't move but isn't in check, so it's a tie. Let's try again!"
+        : "That's not checkmate yet. Let's try again from the start!";
+    this.wrongSquare = m.to;
+    this.emit();
+    (async () => {
+      this.sound.play("oops");
+      await sleep(1300); if (this.token !== my || this.dead) return;
+      this.#retry();
+    })();
   }
 
   #multiMoveStep(m, after) {
@@ -274,6 +332,7 @@ export class ChessLessonController extends Controller {
   /** Back to the start of the current challenge, keeping the mistake count. */
   #retry() {
     this.#resetBoardState();
+    this.stage = 0;
     this.position = this.startingPosition;
     this.lastMove = this.setupMove;
     this.starsLeft = this.challenge.goal.kind === "stars" ? new Set(this.challenge.goal.stars) : new Set();
@@ -292,7 +351,7 @@ export class ChessLessonController extends Controller {
     this.earned = starsFor({ multiMove: this.challenge.goal.multiMove, moves: this.moves, par: this.par, mistakes: this.mistakes, usedHint: this.usedHint });
     this.progress.recordStars(this.lesson.id, this.index, this.earned);
     this.mood = Mood.HAPPY;
-    this.coachText = pick(PRAISE);
+    this.coachText = this.challenge.solvedText ? `${pick(PRAISE)} ${this.challenge.solvedText}` : pick(PRAISE);
     this.sound.play("success");
     this.emit();
   }

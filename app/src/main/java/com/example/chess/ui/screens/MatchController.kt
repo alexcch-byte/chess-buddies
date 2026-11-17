@@ -19,6 +19,7 @@ import com.example.chess.engine.Outcome
 import com.example.chess.engine.Piece
 import com.example.chess.engine.Position
 import com.example.chess.engine.Square
+import com.example.chess.lessons.PracticePosition
 import com.example.chess.net.NearbySession
 import com.example.chess.ui.board.MoveAnimation
 import com.example.chess.ui.components.Mood
@@ -41,11 +42,16 @@ class MatchController(
     private val sound: SoundFx,
     private val progress: ProgressStore,
     private val nearby: NearbySession? = null,
+    /** A practice position to start from instead of the usual opening, or null. */
+    val practice: PracticePosition? = null,
 ) : MatchSession {
+    /** Where this game began. Not always the usual opening: practice positions start short of pieces. */
+    val startPosition: Position = practice?.let { Position.fromFen(it.fen) } ?: Position.start()
+
     /** Which colour the player has. In a game on two tablets the colours swap each time you play again. */
     var playerWhite by mutableStateOf(playerWhiteAtStart)
         private set
-    var game by mutableStateOf(Game())
+    var game by mutableStateOf(Game(startPosition))
         private set
     var animation by mutableStateOf<MoveAnimation?>(null)
         private set
@@ -192,6 +198,7 @@ class MatchController(
             nearby != null -> if (playerWhite) "You're playing a friend! You have the White pieces, so you go first."
             else "You're playing a friend! You have the Black pieces, so your friend goes first."
             bot == null -> "White moves first. Take turns, and have fun!"
+            practice != null -> "${bot.displayName} wants to play! ${practice.intro}"
             playerWhite -> "${bot.displayName} wants to play! You have the White pieces, so you go first."
             else -> "${bot.displayName} wants to play! You have the Black pieces, so $botName goes first."
         }
@@ -212,7 +219,7 @@ class MatchController(
     private fun resetGame() {
         botJob?.cancel()
         hintJob?.cancel()
-        game = Game()
+        game = Game(startPosition)
         animation = null
         thinking = false
         hint = null
@@ -495,7 +502,8 @@ class MatchController(
             }
             (b == null && nearby == null) || o.whiteWins == playerWhite -> {
                 mood = Mood.HAPPY
-                if (b != null) progress.recordWin(GameKind.CHESS, b)
+                if (practice != null) progress.recordPositionWin(practice.id)
+                else if (b != null) progress.recordWin(GameKind.CHESS, b)
                 sound.play(Effect.WIN)
             }
             else -> {

@@ -1,6 +1,6 @@
 // A chess game against a bot, or between two players sharing the device when bot is null, or against a friend in another
 // browser when `nearby` (a NearbySession) is given. Port of MatchController.kt.
-import { Piece, Square, PAWN, isCapture, isEnPassant, uci } from "../chess/position.js";
+import { Piece, Square, PAWN, Position, isCapture, isEnPassant, uci } from "../chess/position.js";
 import { Game, EndReason, Notation } from "../chess/game.js";
 import { hangingPieces, mateInOne, opponentMateThreat, explainIllegal } from "../chess/coach.js";
 import { sleep, pick } from "../ui/dom.js";
@@ -29,8 +29,11 @@ const ENDGAME_TIPS = [
 ];
 
 export class ChessMatchController extends Controller {
-  constructor(bot, playerWhite, { progress, sound, ai }, nearby = null) {
+  /** `practice` is a practice position ({ id, fen, intro }) to start from instead of the usual opening, or null. */
+  constructor(bot, playerWhite, { progress, sound, ai }, nearby = null, practice = null) {
     super();
+    this.practice = practice;
+    this.startPosition = practice ? Position.fromFen(practice.fen) : Position.start();
     this.bot = bot;
     this.nearby = nearby;
     this.link = null;
@@ -40,7 +43,7 @@ export class ChessMatchController extends Controller {
     this.progress = progress;
     this.sound = sound;
     this.ai = ai;
-    this.game = new Game();
+    this.game = new Game(this.startPosition);
     this.animation = null;
     this.thinking = false;
     this.coachText = "";
@@ -192,6 +195,7 @@ export class ChessMatchController extends Controller {
         ? "You're playing a friend! You have the White pieces, so you go first."
         : "You're playing a friend! You have the Black pieces, so your friend goes first.";
     } else if (this.bot === null) this.coachText = "White moves first. Take turns, and have fun!";
+    else if (this.practice) this.coachText = `${this.bot.displayName} wants to play! ${this.practice.intro}`;
     else if (this.playerWhite) this.coachText = `${this.bot.displayName} wants to play! You have the White pieces, so you go first.`;
     else this.coachText = `${this.bot.displayName} wants to play! You have the Black pieces, so ${this.botName} goes first.`;
   }
@@ -212,7 +216,7 @@ export class ChessMatchController extends Controller {
 
   #resetGame() {
     this.botToken++; this.hintToken++;
-    this.game = new Game();
+    this.game = new Game(this.startPosition);
     this.animation = null;
     this.thinking = false;
     this.hint = null;
@@ -450,7 +454,8 @@ export class ChessMatchController extends Controller {
       this.sound.play("success");
     } else if ((this.bot === null && !this.nearby) || o.whiteWins === this.playerWhite) {
       this.mood = Mood.HAPPY;
-      if (this.bot) this.progress.recordWin("chess", this.bot);
+      if (this.practice) this.progress.recordPositionWin(this.practice.id);
+      else if (this.bot) this.progress.recordWin("chess", this.bot);
       this.sound.play("win");
     } else {
       this.mood = Mood.OOPS;

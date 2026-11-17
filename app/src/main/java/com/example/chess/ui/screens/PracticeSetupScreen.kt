@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.chess.checkers.Checker
@@ -42,6 +43,7 @@ import com.example.chess.data.GameKind
 import com.example.chess.data.ProgressStore
 import com.example.chess.engine.Bot
 import com.example.chess.engine.Piece
+import com.example.chess.lessons.PracticePositions
 import com.example.chess.theme.Kid
 import com.example.chess.ui.board.CheckerIcon
 import com.example.chess.ui.board.PieceIcon
@@ -54,12 +56,18 @@ import kotlin.random.Random
 
 private enum class ColorChoice { FIRST, SECOND, RANDOM }
 
-/** Pick an opponent and a side. [onStart] gets whether the player takes the side that moves first. */
+/**
+ * Pick an opponent and a side. [onStart] gets whether the player takes the side that moves first, and the practice
+ * position to start from (chess only; null is the usual opening).
+ */
 @Composable
-fun PracticeSetupScreen(game: GameKind, progress: ProgressStore, onStart: (Bot, playerFirst: Boolean) -> Unit, onBack: () -> Unit) {
+fun PracticeSetupScreen(game: GameKind, progress: ProgressStore, onStart: (Bot, playerFirst: Boolean, positionId: String?) -> Unit, onBack: () -> Unit) {
     var botId by rememberSaveable { mutableStateOf(Bot.BUNNY.id) }
     var color by rememberSaveable { mutableStateOf(ColorChoice.FIRST) }
+    var positionId by rememberSaveable { mutableStateOf<String?>(null) }
     val bot = Bot.byId(botId)
+    // A practice position always has you playing White, so the colour choice goes away.
+    val positionPicked = game == GameKind.CHESS && positionId != null
 
     KidScreen {
         Column(Modifier.fillMaxSize()) {
@@ -75,25 +83,54 @@ fun PracticeSetupScreen(game: GameKind, progress: ProgressStore, onStart: (Bot, 
                 items(Bot.entries, key = { it.id }) { b ->
                     BotCard(b, selected = b == bot, wins = progress.winsAgainst(game, b), onClick = { botId = b.id })
                 }
+                if (game == GameKind.CHESS) {
+                    item(span = { GridItemSpan(maxLineSpan) }) { SectionLabel("What do you want to play?", Modifier.padding(start = 4.dp, top = 6.dp)) }
+                    item {
+                        PositionCard("♟️", "A normal game", "Start from the usual opening", wins = 0, selected = positionId == null, onClick = { positionId = null })
+                    }
+                    for (group in PracticePositions.groups) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "group-${group.title}") {
+                            Row(Modifier.padding(start = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(group.emoji, fontSize = 20.sp)
+                                Spacer(Modifier.width(8.dp))
+                                Text(group.title, style = MaterialTheme.typography.titleMedium, color = Kid.InkSoft)
+                            }
+                        }
+                        items(group.items, key = { it.id }) { p ->
+                            PositionCard(p.emoji, p.title, p.blurb, wins = progress.positionWins(p.id), selected = positionId == p.id, onClick = { positionId = p.id })
+                        }
+                    }
+                }
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Spacer(Modifier.height(4.dp))
-                        SectionLabel(if (game == GameKind.CHESS) "Choose your pieces" else "Choose your checkers", Modifier.padding(start = 4.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            for (choice in ColorChoice.entries) {
-                                ColorChip(game, choice, selected = choice == color, onClick = { color = choice }, modifier = Modifier.weight(1f))
+                        if (positionPicked) {
+                            Text(
+                                "In a practice position you always play White and move first.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Kid.InkSoft,
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = TextAlign.Center,
+                            )
+                        } else {
+                            SectionLabel(if (game == GameKind.CHESS) "Choose your pieces" else "Choose your checkers", Modifier.padding(start = 4.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                for (choice in ColorChoice.entries) {
+                                    ColorChip(game, choice, selected = choice == color, onClick = { color = choice }, modifier = Modifier.weight(1f))
+                                }
                             }
                         }
                         Spacer(Modifier.height(6.dp))
                         KidButton(
                             "Play ${bot.displayName.substringBefore(' ')}!",
                             onClick = {
-                                val first = when (color) {
-                                    ColorChoice.FIRST -> true
-                                    ColorChoice.SECOND -> false
-                                    ColorChoice.RANDOM -> Random.nextBoolean()
+                                val first = when {
+                                    positionPicked -> true
+                                    color == ColorChoice.FIRST -> true
+                                    color == ColorChoice.SECOND -> false
+                                    else -> Random.nextBoolean()
                                 }
-                                onStart(bot, first)
+                                onStart(bot, first, if (positionPicked) positionId else null)
                             },
                             emoji = if (game == GameKind.CHESS) "♟️" else "🔴",
                             color = Kid.Green,
@@ -143,6 +180,34 @@ private fun BotCard(bot: Bot, selected: Boolean, wins: Int, onClick: () -> Unit)
         if (wins > 0) {
             Spacer(Modifier.height(6.dp))
             Text("🏆 You won $wins ${if (wins == 1) "time" else "times"}!", style = MaterialTheme.typography.labelMedium, color = Kid.GreenDark)
+        }
+    }
+}
+
+/** One choice in "What do you want to play?": the usual game, or a set-up position to practise. */
+@Composable
+private fun PositionCard(emoji: String, title: String, blurb: String, wins: Int, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .shadow(if (selected) 8.dp else 3.dp, RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (selected) Color(0xFFF1ECFF) else Color.White)
+            .border(if (selected) 3.dp else 0.dp, if (selected) Kid.Purple else Color.Transparent, RoundedCornerShape(18.dp))
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(emoji, fontSize = 30.sp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = Kid.Ink)
+            Text(blurb, style = MaterialTheme.typography.bodySmall, color = Kid.InkSoft)
+        }
+        if (wins > 0) {
+            Spacer(Modifier.width(8.dp))
+            Text("✅", fontSize = 20.sp)
         }
     }
 }

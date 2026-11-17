@@ -8,19 +8,21 @@ import { botById } from "../chess/ai.js";
 import { Piece, QUEEN, ROOK, BISHOP, KNIGHT, PAWN, KING } from "../chess/position.js";
 import { hangingPieces } from "../chess/coach.js";
 import { Checker } from "../checkers/checkers.js";
+import { positionById } from "../lessons/positions.js";
 import { ChessMatchController } from "../controllers/match-chess.js";
 import { CheckersMatchController } from "../controllers/match-checkers.js";
 
-const START_COUNTS = [[QUEEN, 1], [ROOK, 2], [BISHOP, 2], [KNIGHT, 2], [PAWN, 8]];
+const PIECE_ORDER = [QUEEN, ROOK, BISHOP, KNIGHT, PAWN];
 
 /** Pieces `first` side has captured, plus a "+N" lead. */
 function capturedRow(c, game, first) {
   const pos = c.position;
   let icons, lead;
   if (game === "chess") {
-    icons = START_COUNTS.flatMap(([type, count]) => {
+    icons = PIECE_ORDER.flatMap((type) => {
       const piece = Piece.make(type, !first); // captured pieces belong to the other side
-      return Array.from({ length: Math.max(0, count - pos.count(piece)) }, () => pieceIcon(piece, "icon cap"));
+      // Counted from where this game began, which isn't always the usual opening (practice positions start short of pieces).
+      return Array.from({ length: Math.max(0, c.startPosition.count(piece) - pos.count(piece)) }, () => pieceIcon(piece, "icon cap"));
     });
     lead = pos.materialPoints(first) - pos.materialPoints(!first);
   } else {
@@ -54,12 +56,13 @@ function playerStrip(c, game, top) {
     capturedRow(c, game, first));
 }
 
-export function matchScreen(ctx, { game, botId, playerFirst, nearby = null }) {
+export function matchScreen(ctx, { game, botId, playerFirst, nearby = null, positionId = null }) {
   const { progress, back } = ctx;
   const bot = botId ? botById(botId) : null;
-  const c = game === "chess" ? new ChessMatchController(bot, playerFirst, ctx, nearby) : new CheckersMatchController(bot, playerFirst, ctx, nearby);
+  const practice = game === "chess" && positionId ? positionById(positionId) : null;
+  const c = game === "chess" ? new ChessMatchController(bot, playerFirst, ctx, nearby, practice) : new CheckersMatchController(bot, playerFirst, ctx, nearby);
   const isNearby = nearby !== null;
-  const title = isNearby ? (game === "chess" ? "Chess Nearby" : "Checkers Nearby")
+  const title = practice ? practice.title : isNearby ? (game === "chess" ? "Chess Nearby" : "Checkers Nearby")
     : bot === null ? (game === "chess" ? "Chess with a Friend" : "Checkers with a Friend")
       : (game === "chess" ? "Chess Practice" : "Checkers Practice");
   // In a game on two browsers, leaving ends the game for the friend too, so ask first.

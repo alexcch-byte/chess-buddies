@@ -22,6 +22,11 @@ export const Goal = {
   fork: { kind: "fork", multiMove: false },
   /** Strategy puzzles: pick the sensible move. Solved by any of the listed moves (UCI, e.g. "e2e4"). */
   playMove: (ucis) => ({ kind: "playMove", moves: new Set(ucis), multiMove: false }),
+  /**
+   * A puzzle in two steps: one of these first moves (UCI) forces checkmate. Black then answers, and the second move must
+   * be checkmate. Any checkmate counts for the second move.
+   */
+  mateInTwo: (ucis) => ({ kind: "mateInTwo", moves: new Set(ucis), multiMove: false }),
 };
 
 export const squares = (...names) => new Set(names.map((n) => Square.parse(n)));
@@ -72,6 +77,22 @@ export const LessonRules = {
 
   /** After a multi-move step, true if an enemy piece could now capture the piece that just moved. */
   landedInDanger: (after, m) => after.isAttacked(m.to, after.whiteToMove),
+
+  /** Every legal move that checkmates at once. */
+  matingMoves: (pos) => pos.legalMoves().filter((m) => pos.makeMove(m).isCheckmate()),
+
+  /**
+   * The answer Black plays to the first move of a mate in two: the reply that leaves the fewest ways to checkmate,
+   * and the first by name if several do. The puzzle checker uses this too, so the board always shows the same reply.
+   */
+  defenderReply(pos) {
+    let best = null, bestCount = Infinity;
+    for (const r of pos.legalMoves().sort((a, b) => (uci(a) < uci(b) ? -1 : 1))) {
+      const count = LessonRules.matingMoves(pos.makeMove(r)).length;
+      if (count < bestCount) { best = r; bestCount = count; }
+    }
+    return best;
+  },
 
   isSafeFork(after, square) {
     const mover = after.get(square);
@@ -152,11 +173,11 @@ export const LessonSolver = {
 };
 
 const ch = (fen, instruction, goal, extra = {}) => ({
-  fen, instruction, goal, setupMove: null, safeOnly: false, wrongText: null, ...extra,
+  fen, instruction, goal, setupMove: null, safeOnly: false, wrongText: null, label: null, solvedText: null, ...extra,
 });
 
 const lesson = (id, title, tagline, icon, intro, challenges) => ({
-  id, title, tagline, icon, intro, challenges, game: "chess", challengeCount: challenges.length,
+  id, title, tagline, icon, intro, challenges, game: "chess", puzzles: false, challengeCount: challenges.length,
 });
 
 const rook = lesson("rook", "The Rook", "Straight lines, like a train on its tracks", ROOK, [
