@@ -3,13 +3,13 @@
 // link), the friend opens it and sends a reply code back. After that the two browsers talk directly (see nearby/rtc.js).
 import { h, fromMarkup } from "../ui/dom.js";
 import { encodeQR, qrSvg } from "../ui/qr.js";
-import { pieceIcon, checkerIcon } from "../ui/art.js";
+import { pieceIcon, checkerIcon, stoneIcon } from "../ui/art.js";
 import { kidButton, topBar, card, sectionLabel, openDialog } from "../ui/components.js";
 import { cameraSupported, cameraProblem, startScanning } from "../ui/qr-scan.js";
 import { KING } from "../chess/position.js";
 import { Checker } from "../checkers/checkers.js";
 import { GAMES } from "../lessons/catalog.js";
-import { NearbySession, runSession } from "../nearby/session.js";
+import { NearbySession, runSession, goKind, parseKind } from "../nearby/session.js";
 import { RtcHost, RtcGuest, nearbySupported } from "../nearby/rtc.js";
 import { inviteLink, extractCode, SignalError } from "../nearby/signal.js";
 
@@ -35,6 +35,8 @@ export function nearbyScreen(ctx, { game, joinCode = null }) {
   const S = {
     stage: "choose", // choose | hosting | join | joining | reply
     game, hostFirst: true, wide: false,
+    // Go only: the board, and whether to play Capture Go (first to capture three stones) or a full game.
+    goSize: 7, goMode: "full",
     invite: "", reply: "", pasted: "", error: null, busy: false, connecting: false, copied: "",
   };
   let session = null, stopRun = null, source = null, handedOff = false, timer = null, closed = false;
@@ -59,7 +61,11 @@ export function nearbyScreen(ctx, { game, joinCode = null }) {
       handedOff = true;
       clearTimeout(timer);
       session.attach(null); // anything that arrives next waits for the match screen
-      ctx.replace({ name: "match", game: e.kind, botId: null, playerFirst: e.iAmFirst, nearby: session });
+      const kind = parseKind(e.kind);
+      ctx.replace({
+        name: "match", game: kind.game, botId: null, playerFirst: e.iAmFirst, nearby: session,
+        goSetup: kind.game === "go" ? { size: kind.size, mode: kind.mode, target: kind.target } : null,
+      });
     } else if (e.type === "rejected") {
       fail(REJECTIONS[e.reason] ?? NO_CONNECTION, "choose");
     } else if (e.type === "couldNotConnect") {
@@ -81,7 +87,8 @@ export function nearbyScreen(ctx, { game, joinCode = null }) {
     render();
     try {
       const host = new RtcHost({ wide: S.wide });
-      begin(NearbySession.host(S.game, S.hostFirst, host), host);
+      const kind = S.game === "go" ? goKind({ size: S.goSize, mode: S.goMode, target: 3 }) : S.game;
+      begin(NearbySession.host(kind, S.hostFirst, host), host);
       S.invite = await host.createInvite();
     } catch {
       fail("This browser couldn't make an invite. Try a newer browser.", "choose");
@@ -211,13 +218,20 @@ export function nearbyScreen(ctx, { game, joinCode = null }) {
 
   // ---------- screens ----------
 
+  /** One choice among a few, drawn like the colour chips. */
+  const choiceChip = (label, selected, onClick) => h("button", {
+    class: `chip${selected ? " selected" : ""}`, type: "button", role: "radio", "aria-checked": String(selected), onclick: onClick,
+  }, h("span", null, label));
+
   const chooseView = () => {
     const title = GAMES[S.game].title;
     const supported = nearbySupported();
-    const isChess = S.game === "chess";
+    const isChess = S.game === "chess", isGo = S.game === "go";
     const side = (first) => {
-      const label = first ? (isChess ? "White" : "Red") : "Black";
-      const icon = isChess ? pieceIcon(first ? KING : -KING, "icon chip-icon") : checkerIcon(first ? Checker.RED : Checker.BLACK, "icon chip-icon");
+      // The host's choice is whether they move first: White in chess, Red in checkers, Black in Go.
+      const label = isGo ? (first ? "Black" : "White") : first ? (isChess ? "White" : "Red") : "Black";
+      const icon = isGo ? stoneIcon(first ? 1 : 2, "icon chip-icon")
+        : isChess ? pieceIcon(first ? KING : -KING, "icon chip-icon") : checkerIcon(first ? Checker.RED : Checker.BLACK, "icon chip-icon");
       return h("button", {
         class: `chip${S.hostFirst === first ? " selected" : ""}`, type: "button", role: "radio", "aria-checked": String(S.hostFirst === first),
         onclick: () => { S.hostFirst = first; render(); },
@@ -231,6 +245,17 @@ export function nearbyScreen(ctx, { game, joinCode = null }) {
           h("p", { class: "fine-left" }, "A grown-up needs to help send two short codes. Moves go straight between the two devices, never through a game server."))),
         errorNote(),
         supported ? [
+          isGo ? [
+            sectionLabel("Board size"),
+            h("div", { class: "chips" }, [[5, "Tiny 5×5"], [7, "Small 7×7"], [9, "Big 9×9"]].map(([n, label]) => choiceChip(label, S.goSize === n, () => { S.goSize = n; render(); }))),
+            sectionLabel("How to play"),
+            h("div", { class: "chips" },
+              choiceChip("Capture Go", S.goMode === "capture", () => { S.goMode = "capture"; render(); }),
+              choiceChip("Full game", S.goMode === "full", () => { S.goMode = "full"; render(); })),
+            h("p", { class: "fine pos-note" }, S.goMode === "capture"
+              ? "The first to capture 3 stones wins. Easy to learn!"
+              : "Surround space and capture stones. Pass when nothing is left, and the points are counted."),
+          ] : null,
           sectionLabel("I want to be…"),
           h("div", { class: "chips" }, side(true), side(false)),
           card(h("div", { class: "toggles" },

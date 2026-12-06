@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.chess.data.GameKind
 import com.example.chess.data.ProgressStore
+import com.example.chess.go.GoPuzzleCatalog
 import com.example.chess.lessons.LessonInfo
 import com.example.chess.lessons.LessonUnit
 import com.example.chess.lessons.PuzzleCatalog
@@ -63,17 +64,17 @@ fun LessonMapScreen(game: GameKind, progress: ProgressStore, onOpenLesson: (Less
     )
 }
 
-/** The chess puzzle ladder: sets of puzzles that open like lessons. */
+/** The puzzle ladder of a game (chess or Go): sets of puzzles that open like lessons. */
 @Composable
-fun PuzzleMapScreen(progress: ProgressStore, onOpenLesson: (LessonInfo) -> Unit, onBack: () -> Unit) {
+fun PuzzleMapScreen(game: GameKind, progress: ProgressStore, onOpenLesson: (LessonInfo) -> Unit, onBack: () -> Unit) {
     LessonList(
-        title = "Chess Puzzles",
-        units = PuzzleCatalog.units,
+        title = "${game.title} Puzzles",
+        units = if (game == GameKind.GO) GoPuzzleCatalog.units else PuzzleCatalog.units,
         noun = "Puzzle set",
         numberedUnits = false,
-        next = progress.nextPuzzleSet(),
-        stars = progress.puzzleStars(),
-        maxStars = progress.puzzleMaxStars(),
+        next = progress.nextPuzzleSet(game),
+        stars = progress.puzzleStars(game),
+        maxStars = progress.puzzleMaxStars(game),
         progress = progress,
         onOpenLesson = onOpenLesson,
         onBack = onBack,

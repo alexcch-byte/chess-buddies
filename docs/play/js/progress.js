@@ -1,7 +1,7 @@
 // Settings plus lesson stars and match wins, saved in this browser. Port of data/ProgressStore.kt.
 // Nothing is uploaded anywhere. If storage is blocked (private window), progress just lasts until the page closes.
 import { BOTS } from "./chess/ai.js";
-import { GAMES, PUZZLES } from "./lessons/catalog.js";
+import { GAMES, puzzlesFor } from "./lessons/catalog.js";
 
 const PREFIX = "chessbuddies:";
 const STARS = "stars:";
@@ -116,16 +116,16 @@ export class ProgressStore {
 
   totalStars(game) { return GAMES[game].lessons.reduce((n, l) => n + this.lessonStars(l), 0); }
   maxStars(game) { return GAMES[game].lessons.reduce((n, l) => n + this.lessonMaxStars(l), 0); }
-  allStars() { return this.totalStars("chess") + this.totalStars("checkers") + this.totalStars("go") + this.puzzleStars(); }
+  allStars() { return this.totalStars("chess") + this.totalStars("checkers") + this.totalStars("go") + this.puzzleStars("chess") + this.puzzleStars("go"); }
 
   /** The first lesson of game the child hasn't finished yet. */
   nextLesson(game) { return GAMES[game].lessons.find((l) => !this.isLessonFinished(l)) ?? null; }
 
-  // Puzzles keep their own stars (ids start with "puz_"), so the lesson star count above is unchanged.
-  puzzleStars() { return PUZZLES.lessons.reduce((n, l) => n + this.lessonStars(l), 0); }
-  puzzleMaxStars() { return PUZZLES.lessons.reduce((n, l) => n + this.lessonMaxStars(l), 0); }
+  // Puzzles keep their own stars (ids start with "puz_" for chess and "gp_" for Go), so the lesson star count above is unchanged.
+  puzzleStars(game = "chess") { return puzzlesFor(game).lessons.reduce((n, l) => n + this.lessonStars(l), 0); }
+  puzzleMaxStars(game = "chess") { return puzzlesFor(game).lessons.reduce((n, l) => n + this.lessonMaxStars(l), 0); }
   /** The first puzzle set the child hasn't finished yet. */
-  nextPuzzleSet() { return PUZZLES.lessons.find((l) => !this.isLessonFinished(l)) ?? null; }
+  nextPuzzleSet(game = "chess") { return puzzlesFor(game).lessons.find((l) => !this.isLessonFinished(l)) ?? null; }
 
   /** Times the child has won a practice position (a set-up game against the animals). */
   positionWins(id) { return this.wins.get(`${WINS}pos:${id}`) ?? 0; }
@@ -141,7 +141,7 @@ export class ProgressStore {
   #winsKey(game, bot) { return game === "chess" ? `${WINS}${bot.id}` : `${WINS}${game}:${bot.id}`; }
   winsAgainst(game, bot) { return this.wins.get(this.#winsKey(game, bot)) ?? 0; }
   totalWins(game) { return BOTS.reduce((n, b) => n + this.winsAgainst(game, b), 0); }
-  allWins() { return this.totalWins("chess") + this.totalWins("checkers"); }
+  allWins() { return this.totalWins("chess") + this.totalWins("checkers") + this.totalWins("go"); }
 
   recordWin(game, bot) {
     const key = this.#winsKey(game, bot);

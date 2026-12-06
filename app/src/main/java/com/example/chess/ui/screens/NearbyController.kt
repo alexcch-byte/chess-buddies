@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateListOf
 import com.example.chess.data.GameKind
+import com.example.chess.go.GoSetup
 import com.example.chess.net.BeaconReceiver
 import com.example.chess.net.BeaconSender
 import com.example.chess.net.BluetoothHostListener
@@ -54,6 +55,8 @@ class NearbyController(private val app: Context, private val scope: CoroutineSco
         private set
     var transport by mutableStateOf(Transport.WIFI)
     var hostFirst by mutableStateOf(true)
+    /** Go only: the board and the kind of game. The host picks it, and a joining tablet learns it from the host. */
+    var goSetup by mutableStateOf(GoSetup())
     /** The game being set up (a joining tablet takes whatever the host chose). */
     var game by mutableStateOf(GameKind.CHESS)
         private set
@@ -122,14 +125,16 @@ class NearbyController(private val app: Context, private val scope: CoroutineSco
                 l
             }
         }
-        val s = NearbySession.host(kind.id, hostFirst, code, listener)
+        // Go says its board and rules in the kind it sends ("go:7:full"), so the friend's tablet sets up the same game.
+        val wireKind = if (kind == GameKind.GO) goSetup.toKind() else kind.id
+        val s = NearbySession.host(wireKind, hostFirst, code, listener)
         s.attach(::onLobbyEvent)
         session = s
         if (transport == Transport.WIFI) {
             lockMulticast(true)
             val sid = PairCode.newNonce()
             beaconSender = BeaconSender(BeaconSender.broadcastTargets()).also { b ->
-                b.start { BeaconSender.payload(kind.id, s.port, sid, hostAvatar) }
+                b.start { BeaconSender.payload(wireKind, s.port, sid, hostAvatar) }
             }
         } else {
             btHost = listener as? BluetoothHostListener
@@ -256,6 +261,7 @@ class NearbyController(private val app: Context, private val scope: CoroutineSco
                 // From here on the match screen listens; hold back anything that arrives in between.
                 session?.attach(null)
                 game = GameKind.byId(e.kind)
+                GoSetup.parse(e.kind)?.let { goSetup = it }
                 stopDiscovery()
                 stage = NearbyStage.LIVE
             }

@@ -59,7 +59,7 @@ import com.example.chess.ui.components.SirHopsCoachAvatar
 fun HomeScreen(
     progress: ProgressStore,
     onLearn: (GameKind) -> Unit,
-    onPuzzles: () -> Unit,
+    onPuzzles: (GameKind) -> Unit,
     onPractice: (GameKind) -> Unit,
     onFriend: (GameKind) -> Unit,
     onNearby: (GameKind) -> Unit,
@@ -67,7 +67,7 @@ fun HomeScreen(
 ) {
     val game = progress.selectedGame
     val next = progress.nextLesson(game)
-    val nextPuzzle = progress.nextPuzzleSet()
+    val nextPuzzle = progress.nextPuzzleSet(game)
     KidScreen {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth > maxHeight && maxWidth > 700.dp
@@ -84,29 +84,29 @@ fun HomeScreen(
                         onClick = { onLearn(game) },
                         avatar = { SirHopsCoachAvatar(mood = Mood.HAPPY, modifier = Modifier.size(52.dp)) },
                     )
-                    // Go is a teaching module for now: lessons only, no matches yet.
-                    if (game != GameKind.GO) {
-                        if (game == GameKind.CHESS) {
-                            MenuCard(
-                                emoji = "🧩",
-                                title = "Chess Puzzles",
-                                subtitle = nextPuzzle?.let { "Next up: ${it.title}" } ?: "All puzzles solved. Wow!",
-                                color = Kid.Red,
-                                shade = Color(0xFFB83B3B),
-                                badge = "⭐ ${progress.puzzleStars()} / ${progress.puzzleMaxStars()}",
-                                onClick = onPuzzles,
-                            )
-                        }
+                    if (game == GameKind.CHESS || game == GameKind.GO) {
                         MenuCard(
-                            emoji = "🦊",
-                            title = "Practice Match",
-                            subtitle = "Play ${game.title.lowercase()} with the forest friends",
-                            color = Kid.Green,
-                            shade = Kid.GreenDark,
-                            badge = "🏆 ${progress.totalWins(game)}",
-                            onClick = { onPractice(game) },
-                            avatar = { AnimalAvatar(Bot.FOX, Modifier.size(52.dp)) },
+                            emoji = "🧩",
+                            title = "${game.title} Puzzles",
+                            subtitle = nextPuzzle?.let { "Next up: ${it.title}" } ?: "All puzzles solved. Wow!",
+                            color = Kid.Red,
+                            shade = Color(0xFFB83B3B),
+                            badge = "⭐ ${progress.puzzleStars(game)} / ${progress.puzzleMaxStars(game)}",
+                            onClick = { onPuzzles(game) },
                         )
+                    }
+                    MenuCard(
+                        emoji = "🦊",
+                        title = "Practice Match",
+                        subtitle = "Play ${if (game == GameKind.GO) "Go" else game.title.lowercase()} with the forest friends",
+                        color = Kid.Green,
+                        shade = Kid.GreenDark,
+                        badge = "🏆 ${progress.totalWins(game)}",
+                        onClick = { onPractice(game) },
+                        avatar = { AnimalAvatar(Bot.FOX, Modifier.size(52.dp)) },
+                    )
+                    // Two players on one screen isn't in Go yet.
+                    if (game != GameKind.GO) {
                         MenuCard(
                             emoji = "🧑‍🤝‍🧑",
                             title = "Play a Friend",
@@ -116,16 +116,16 @@ fun HomeScreen(
                             badge = null,
                             onClick = { onFriend(game) },
                         )
-                        MenuCard(
-                            emoji = "📡",
-                            title = "Play Nearby",
-                            subtitle = "Two tablets, Wi-Fi or Bluetooth",
-                            color = Kid.Blue,
-                            shade = Color(0xFF0767B3),
-                            badge = null,
-                            onClick = { onNearby(game) },
-                        )
                     }
+                    MenuCard(
+                        emoji = "📡",
+                        title = "Play Nearby",
+                        subtitle = "Two tablets, Wi-Fi or Bluetooth",
+                        color = Kid.Blue,
+                        shade = Color(0xFF0767B3),
+                        badge = null,
+                        onClick = { onNearby(game) },
+                    )
                 }
             }
 

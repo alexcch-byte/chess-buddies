@@ -40,6 +40,18 @@ sealed interface GoGoal {
 
     /** Try to place a stone on [name]: it breaks a rule ([rule] is suicide or ko), and that's the lesson. */
     data class BreakRule(val name: String, val rule: GoError) : GoGoal
+
+    /** Put two different White groups in atari with one stone, without putting your own stone in atari. */
+    data object DoubleAtari : GoGoal
+
+    /** Join the Black stones on points [a] and [b] into one group. */
+    data class Connect(val a: String, val b: String) : GoGoal
+
+    /**
+     * A puzzle in two steps: one of the first moves ([names]) traps the White group on [name] so that, whatever White
+     * plays next (or even passes), Black can capture it with the second move.
+     */
+    data class CaptureInTwo(val name: String, val names: String) : GoGoal
 }
 
 /** One Go challenge, drawn as a picture: X Black, O White, . empty, k the point the ko rule forbids. */
@@ -64,6 +76,7 @@ class GoChallenge(
         is GoGoal.PlaceOn -> points(goal.names)
         is GoGoal.Mark -> points(goal.names)
         is GoGoal.PlayMove -> points(goal.names)
+        is GoGoal.CaptureInTwo -> points(goal.names)
         else -> emptySet()
     }
 
@@ -73,8 +86,13 @@ class GoChallenge(
         is GoGoal.TwoEyes -> GoPosition.pointIndex(size, goal.name)
         is GoGoal.KillEyes -> GoPosition.pointIndex(size, goal.name)
         is GoGoal.BreakRule -> GoPosition.pointIndex(size, goal.name)
+        is GoGoal.CaptureInTwo -> GoPosition.pointIndex(size, goal.name)
+        is GoGoal.Connect -> GoPosition.pointIndex(size, goal.a)
         else -> -1
     }
+
+    /** The second point of a [GoGoal.Connect] goal, or -1. */
+    val targetB: Int = (goal as? GoGoal.Connect)?.let { GoPosition.pointIndex(size, it.b) } ?: -1
 }
 
 class GoLesson(
@@ -87,6 +105,7 @@ class GoLesson(
     val challenges: List<GoChallenge>,
     /** Points the board shows during the intro (for example the liberties of the first stone). */
     demo: String = "",
+    override val puzzles: Boolean = false,
 ) : LessonInfo {
     override val challengeCount: Int get() = challenges.size
     val demoPoints: Set<Int> = demo.split(' ').filter { it.isNotBlank() }
@@ -110,6 +129,36 @@ object GoRules {
         return false
     }
 
+    /** White groups that this move newly put in atari. */
+    fun freshAtari(before: GoPosition, after: GoPosition): List<GoGroup> {
+        val already = before.stonesInAtari(Stone.WHITE).toSet()
+        return after.groups(Stone.WHITE).filter { g -> g.liberties.size == 1 && g.stones.none { it in already } }
+    }
+
+    /**
+     * White's answer to the first move of a net. White tries to run: it considers extending the trapped group (playing on
+     * one of its liberties) or capturing something, and picks the move that leaves the group the most liberties (the
+     * first by point number if several do). If nothing like that is possible it passes (-1). Both apps use this same
+     * rule, so the board always shows the same reply.
+     */
+    fun netReply(after: GoPosition, target: Int): Int {
+        val white = after.withToPlay(Stone.WHITE)
+        val here = white.group(target) ?: return -1
+        var best = -1
+        var bestScore = -1
+        for (i in 0 until white.pointCount) {
+            val r = white.play(i)
+            if (!r.ok) continue
+            if (i !in here.liberties && r.captured.isEmpty()) continue
+            val score = r.position!!.group(target)?.liberties?.size ?: 0
+            if (score > bestScore) {
+                best = i
+                bestScore = score
+            }
+        }
+        return best
+    }
+
     /** For one-shot goals: does this move solve the challenge? [result] is what play() gave back. */
     fun solves(challenge: GoChallenge, before: GoPosition, move: Int, result: GoResult): Boolean {
         if (!result.ok) return false
@@ -125,6 +174,8 @@ object GoRules {
             is GoGoal.PlayMove -> move in challenge.points
             is GoGoal.TwoEyes -> after.eyes(challenge.target) >= 2
             is GoGoal.KillEyes -> after.eyes(challenge.target) < 2 && !whiteCanLive(after, challenge.target)
+            GoGoal.DoubleAtari -> freshAtari(before, after).size >= 2 && after.group(move)!!.liberties.size >= 2
+            is GoGoal.Connect -> after.group(challenge.target)?.stones?.contains(challenge.targetB) ?: false
             else -> false
         }
     }
@@ -138,6 +189,8 @@ object GoRules {
                 if (result.position!!.group(move)!!.liberties.size < 2) "Careful! That puts your own stone in atari. Choose a point with more room."
                 else "That doesn't leave a White stone with just one liberty. Take away a liberty from a White stone that has only two."
             is GoGoal.Escape -> "Your stone still has just one liberty, so White can capture it. Find a move that gives it more room!"
+            GoGoal.DoubleAtari -> "That doesn't put two White groups in atari at once. Look for one point that touches two groups that each have only two liberties."
+            is GoGoal.Connect -> "Your stones can still be cut apart. Find a move that joins them into one group!"
             is GoGoal.BreakRule -> "That move is allowed! Find the point where the rule stops you."
             else -> "Not quite! Try again."
         }

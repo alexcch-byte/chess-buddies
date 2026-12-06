@@ -28,6 +28,15 @@ export const GoGoal = {
   killEyes: (name) => ({ kind: "killEyes", name, multiMove: false }),
   /** Try to place a stone on this point: it breaks a rule (suicide or ko), and that's the lesson. */
   breakRule: (name, rule) => ({ kind: "breakRule", name, rule, multiMove: false }),
+  /** Put two different White groups in atari with one stone, without putting your own stone in atari. */
+  doubleAtari: { kind: "doubleAtari", multiMove: false },
+  /** Join the Black stones on points a and b into one group. */
+  connect: (a, b) => ({ kind: "connect", a, b, multiMove: false }),
+  /**
+   * A puzzle in two steps: one of the first moves (names) traps the White group on this point so that, whatever White
+   * plays next (or even passes), Black can capture it with the second move.
+   */
+  captureInTwo: (name, firstNames) => ({ kind: "captureInTwo", name, names: firstNames, multiMove: false }),
 };
 
 /** Resolves the point names of a goal against a board size. */
@@ -35,6 +44,8 @@ function resolve(goal, size) {
   const g = { ...goal };
   if (goal.names !== undefined) g.points = points(size, goal.names);
   if (goal.name !== undefined) g.point = index(size, goal.name);
+  if (goal.a !== undefined) g.pointA = index(size, goal.a);
+  if (goal.b !== undefined) g.pointB = index(size, goal.b);
   return g;
 }
 
@@ -61,6 +72,35 @@ export const GoRules = {
     return false;
   },
 
+  /** White groups that this move newly put in atari. */
+  freshAtari(before, after) {
+    const already = new Set(before.stonesInAtari(WHITE));
+    return after.groups(WHITE).filter((g) => g.liberties.length === 1 && !g.stones.some((s) => already.has(s)));
+  },
+
+  /**
+   * White's answer to the first move of a net. White tries to run: it considers extending the trapped group (playing on one
+   * of its liberties) or capturing something, and picks the move that leaves the group the most liberties (the first by
+   * point number if several do). If nothing like that is possible it passes (-1). Both apps use this same rule, so the
+   * board always shows the same reply.
+   */
+  netReply(after, target) {
+    const white = after.withToPlay(WHITE);
+    const here = white.group(target);
+    if (!here) return -1;
+    let best = -1;
+    let bestScore = -1;
+    for (let i = 0; i < white.board.length; i++) {
+      const r = white.play(i);
+      if (!r.ok) continue;
+      if (!here.liberties.includes(i) && r.captured.length === 0) continue;
+      const g = r.position.group(target);
+      const score = g ? g.liberties.length : 0;
+      if (score > bestScore) { best = i; bestScore = score; }
+    }
+    return best;
+  },
+
   /** For one-shot goals: does this move solve the challenge? result is what play() gave back. */
   solves(goal, before, move, result) {
     if (!result.ok) return false;
@@ -79,6 +119,11 @@ export const GoRules = {
       case "playMove": return goal.points.has(move);
       case "twoEyes": return after.eyes(goal.point) >= 2;
       case "killEyes": return after.eyes(goal.point) < 2 && !GoRules.whiteCanLive(after, goal.point);
+      case "doubleAtari": return GoRules.freshAtari(before, after).length >= 2 && after.group(move).liberties.length >= 2;
+      case "connect": {
+        const g = after.group(goal.pointA);
+        return g !== null && g.stones.includes(goal.pointB);
+      }
       default: return false;
     }
   },
@@ -95,6 +140,8 @@ export const GoRules = {
         return "That doesn't leave a White stone with just one liberty. Take away a liberty from a White stone that has only two.";
       }
       case "escape": return "Your stone still has just one liberty, so White can capture it. Find a move that gives it more room!";
+      case "doubleAtari": return "That doesn't put two White groups in atari at once. Look for one point that touches two groups that each have only two liberties.";
+      case "connect": return "Your stones can still be cut apart. Find a move that joins them into one group!";
       case "breakRule": return "That move is allowed! Find the point where the rule stops you.";
       default: return "Not quite! Try again.";
     }
@@ -127,7 +174,7 @@ const ch = (rows, instruction, goal, extra = {}) => {
 const lesson = (id, title, tagline, icon, intro, challenges, extra = {}) => {
   const size = challenges[0].size;
   return {
-    id, title, tagline, icon, intro, challenges, game: "go", challengeCount: challenges.length, puzzles: false,
+    id, title, tagline, icon, intro, challenges, game: "go", challengeCount: challenges.length, puzzles: extra.puzzles ?? false,
     demoNames: extra.demo ?? "",
     demo: extra.demo ? points(size, extra.demo) : new Set(),
   };
@@ -256,7 +303,7 @@ const eyes = lesson("go_eyes", "Two Eyes Live", "Stones that can't be captured",
   ch(["X...X", "XXXXX", "OOOOO", ".....", "....."], "This Black group has one big eye space. Make two eyes!", GoGoal.twoEyes("a1"),
     { label: "Make two eyes", wrongText: "That leaves just one eye. Look for the point that splits the space into two separate eyes.",
       solvedText: "The stone in the middle split the space into two eyes. Now the group can never be captured." }),
-  ch(["XXOOO", ".XOOO", ".XOOO", ".XOOO", "XXOO."],
+  ch(["XXOOO", ".XOOO", ".XOOO", ".XOOO", "XXO.."],
     "The same idea down the side. Make two eyes!", GoGoal.twoEyes("a1"),
     { label: "Make two eyes", wrongText: "That leaves just one eye. Look for the point that splits the space into two separate eyes.",
       solvedText: "Two separate eyes. White can't fill both." }),
@@ -300,3 +347,5 @@ export const GO_UNITS = [
 ];
 export const GO_LESSONS = GO_UNITS.flatMap((u) => u.lessons);
 export { STONE_BLACK, STONE_WHITE, EMPTY };
+/** The helpers the Go puzzle catalog (go-puzzles.js) uses to build its sets. */
+export { ch as goChallenge, lesson as goLesson };

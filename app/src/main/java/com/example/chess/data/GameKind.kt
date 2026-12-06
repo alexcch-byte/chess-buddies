@@ -29,7 +29,8 @@ enum class GameKind(val id: String, val title: String) {
     }
 
     companion object {
-        fun byId(id: String?): GameKind = entries.firstOrNull { it.id == id } ?: CHESS
+        /** A Go game on two tablets is named like "go:7:full", so only the part before the first colon says which game it is. */
+        fun byId(id: String?): GameKind = entries.firstOrNull { it.id == id?.substringBefore(':') } ?: CHESS
 
         fun ofLesson(lessonId: String): GameKind = when {
             CheckersLessonCatalog.byId(lessonId) != null -> CHECKERS

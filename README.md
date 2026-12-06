@@ -4,16 +4,18 @@ A chess, checkers and Go teaching game for kids, for Android tablets and phones.
 
 **[Download the APK](https://alexcch-byte.github.io/chess-buddies/)** to install it on an Android or Fire tablet without the Play Store.
 
-Sir Hops, a friendly knight, walks children through short interactive lessons and then coaches them through practice matches against five animal opponents. Pick **Chess**, **Checkers** or **Go** at the top of the home screen. Chess and checkers each have their own lessons, practice matches and two-player mode. Go is a teaching module for now: lessons only.
+Sir Hops, a friendly knight, walks children through short interactive lessons and then coaches them through practice matches against five animal opponents. Pick **Chess**, **Checkers** or **Go** at the top of the home screen. Chess and checkers each have their own lessons, practice matches and two-player mode. Go has lessons, puzzles, practice matches against the five animals and Play Nearby (no two-players-on-one-screen mode yet).
 
 ## Features
 
 - **28 lessons with 96 challenges:** 21 chess lessons and 7 checkers lessons, including chess strategy (see [Lessons](#lessons)).
 - **Go lessons:** 11 lessons with 33 challenges teach how Go works, from placing a stone to capturing, atari, the ko rule, eyes and territory (see [Go lessons](#go-lessons)).
+- **38 Go puzzles** in eight sets: capture the stone, save your own, make two eyes, kill the group (see [Go puzzles](#go-puzzles)).
+- **Go practice matches** on a 5x5, 7x7 or 9x9 board: the two gentlest animals play Capture Go, the other three play a full game that is counted at the end (see [Go practice matches](#go-practice-matches)).
 - **66 chess puzzles** in eleven sets, from "find the checkmate" to forks, pins, skewers and saving your own pieces (see [Chess puzzles](#chess-puzzles)).
 - **Practice matches** against five computer opponents, from very gentle to quite strong (see [Opponents](#opponents)). Chess can also start from a **practice position**: eight set-up games such as winning with a Queen against a lone King, or playing on when you start a Rook ahead (see [Practice positions](#practice-positions)).
 - **Play a Friend:** two players share one screen, with a **Flip board** button.
-- **Play Nearby:** two tablets, one game, over home Wi-Fi or Bluetooth, for chess and for checkers (see [Play Nearby](#play-nearby-two-tablets)). The browser version has it too, paired with an invite link (see [in the browser](#play-nearby-in-the-browser)).
+- **Play Nearby:** two tablets, one game, over home Wi-Fi or Bluetooth, for chess, checkers and Go (see [Play Nearby](#play-nearby-two-tablets)). The browser version has it too, paired with an invite link (see [in the browser](#play-nearby-in-the-browser)).
 - **Coaching from Sir Hops:**
   - Explains in plain words why a move isn't allowed, for example "Knights move in an L shape" or "You have to jump when you can!".
   - Warns right after a risky move and offers to take it back.
@@ -56,7 +58,7 @@ After a risky move, the coach shows **Take it back** and **Keep my move**.
 **Play Nearby** on the home screen lets two children play one game on two tablets. It works the way the Gus & Leo detective game pairs its two tablets: no accounts, no servers, nothing leaves the room.
 
 1. Pick **Wi-Fi** (both tablets on the same network) or **Bluetooth** (tablets close together).
-2. One child taps **Start a game** and picks White or Black (Red or Black in checkers). The tablet shows a cheerful animal, like the 🦊, and **4 pictures**.
+2. One child taps **Start a game** and picks White or Black (Red or Black in checkers, Black or White in Go). In Go the host also picks the board (5x5, 7x7 or 9x9) and the game: **Capture Go** (first to capture 3 stones) or a **Full game** that both players pass to end. The tablet shows a cheerful animal, like the 🦊, and **4 pictures**.
 3. The other child taps **Join a game**, taps the matching game (Wi-Fi) or the other tablet's name (Bluetooth), then taps the **same 4 pictures**. That is the whole pairing.
 4. The game starts. Each tablet shows its own player at the bottom. Moves appear on the other tablet straight away, and the usual rules, sounds and coach messages apply.
 5. **Play again** asks the friend; if they say yes the colours swap. Leaving asks first and tells the friend.
@@ -67,6 +69,7 @@ How it works:
 - **Bluetooth:** the host listens on an RFCOMM service (secure and insecure at once, because Android's automatic pairing is too quick for a child to accept). The joiner lists paired and nearby tablets. On Android 11 and older, Bluetooth scanning needs the Location permission.
 - **Picture code:** the code never goes over the air. The host sends a random number and the guest answers with a hash of that number plus the 4 pictures. Five wrong tries within a minute switch joining off for 30 seconds. The order the pictures are tapped in does not matter.
 - **In the game:** each tablet keeps its own copy of the game and the two swap moves, numbered. A heartbeat every second notices a dropped tablet within 5 seconds; the board waits ("Waiting for your friend…") and the guest reconnects on its own. After a reconnect both tablets swap their full move lists and the one that is behind catches up (if the lists disagree, the host's wins). A move that arrives out of order makes the tablet ask for the whole list.
+- The game is named in the beacon and in the handshake as text: `chess`, `checkers`, `go:7:full` or `go:5:capture:3` (board size, game, captures to win), so the joining tablet builds the same board and rules without being asked. A Go move is a point number, or `p` for a pass, and both tablets count a finished full game the same way (see [Go practice matches](#go-practice-matches)). The protocol version is 2, so an older copy of the app shows up as a game with a different version.
 - There is no Undo, Hint or Flip board in a nearby game, and wins are not counted against the computer opponents.
 - The browser version has Play Nearby too, but pairs differently (below), so a tablet running the app and a browser can't play each other.
 
@@ -165,7 +168,37 @@ Pick **Go** at the top of the home screen. Go is played on a grid, and the stone
 | | Territory | Count Black's and White's territory | 2 |
 | | Spot the Atari | Find every stone in atari, of either colour | 2 |
 
-Challenges are tapped one point at a time: place stones on the stars, tap the points the rules call for (liberties, territory, stones in atari), or make one move. A move the rules forbid is explained and doesn't cost a star, and in two lessons (No Suicide and Ko) trying the forbidden move *is* the challenge. A wrong move is shown, and then White captures any stone it can before the board starts over. There are no practice matches for Go yet.
+Challenges are tapped one point at a time: place stones on the stars, tap the points the rules call for (liberties, territory, stones in atari), or make one move. A move the rules forbid is explained and doesn't cost a star, and in two lessons (No Suicide and Ko) trying the forbidden move *is* the challenge. A wrong move is shown, and then White captures any stone it can before the board starts over. Go puzzles, practice matches and Play Nearby are below.
+
+## Go puzzles
+
+The **Go Puzzles** card on the home screen (Go only) opens 38 puzzles in eight sets. They use the lesson screens, so Sir Hops reads the question out loud, a wrong answer is shown and the board resets, and each puzzle earns up to 3 stars (counted apart from the lesson stars). You play Black and it's your move.
+
+| Unit | Sets (puzzles) |
+|------|----------------|
+| Capturing | Capture in One (6), Atari! (5), Double Trouble (4) |
+| Defending | Save Your Stones (5), Stay Connected (4) |
+| Traps and Eyes | Nets (5), Make Two Eyes (5), Kill the Group (4) |
+
+The puzzles are drawn as pictures in `docs/play/js/lessons/go-puzzles.js`. `web-tests/go-check.mjs "<picture>"` shows what each move does, `web-tests/go-puzzles.test.mjs` checks every answer with the rules engine, and the Kotlin copy (`go/GoPuzzleCatalog.kt`) is generated from that file and compared by a test.
+
+## Go practice matches
+
+Pick **Go** on the home screen, then a **practice match**, an opponent, a board size (5x5, 7x7 or 9x9) and a colour. Each animal plays the kind of game that suits it:
+
+| Opponent | Game | How it plays |
+|----------|------|--------------|
+| 🐰 Bubbles | **Capture Go**: first to capture 1 stone | Almost random; takes a stone now and then |
+| 🐱 Kiki | **Capture Go**: first to capture 3 stones | Takes stones, sometimes saves her own, otherwise careful |
+| 🦊 Felix | **Full game** | Takes stones, saves his own, makes ataris, plays near the action |
+| 🦉 Professor Owl | **Full game** | Tries each sensible move by playing a few hundred quick random games |
+| 🐉 Drake | **Full game** | The same, with thousands of quick games per move |
+
+In a **full game** both players can pass; two passes in a row end it, and so does a very long game (3 moves per point). The game is counted with **area scoring** (stones plus the points only your colour touches). White gets **komi** for going second (0.5 on 5x5, 4.5 on 7x7, 5.5 on 9x9). Stones that are clearly dead are found by playing 200 random games from the final position, are taken off, and are drawn faded; small squares mark who owns each point. The same game always gets the same count, so two tablets playing each other agree.
+
+- Sir Hops warns when a stone is in atari, cheers captures and, in a game against a computer opponent, offers to take back a move that left a stone in atari.
+- **Hint** (a green marker), **Undo**, **Pass** (full game only) and **New game** are on the board. A win is saved per opponent, like the chess and checkers wins.
+- `GoFast` (`go/GoFast.kt`, `go/go-fast.js`) is a quick mutable board for the playouts; `GoPosition` is the reference rules engine, and the tests replay move lists and random numbers between the Kotlin and JavaScript versions to prove both play and count the same.
 
 ## Chess puzzles
 
@@ -274,7 +307,8 @@ The unit tests check:
 - **Chess move generator:** compared against standard perft counts for the start position, Kiwipete and three other well-known test positions.
 - **Checkers move generator:** compared against the published counts from the opening position, up to depth 6.
 - **Lessons:** every challenge in both games starts from a legal position and can be solved. Every puzzle has at least one wrong answer, unless only one move is legal.
-- **Go:** the rules of liberties, captures, suicide, ko, territory and eyes, and that every Go lesson starts from a legal picture, has the answers the rules say, and isn't solved by most moves.
+- **Go:** the rules of liberties, captures, suicide, ko, territory and eyes, and that every Go lesson and puzzle starts from a legal picture, has the answers the rules say, and isn't solved by most moves.
+- **Go matches:** Capture Go and full-game outcomes, passing, area scoring with komi, dead-stone guessing, every bot plays only legal moves and the strong ones take a stone in atari, and that the Kotlin and JavaScript versions agree move for move (random numbers and all). Two Go games stay in step over a real connection, through the same glue the match screen uses.
 - **Chess puzzles and practice positions:** every puzzle's answers are worked out again by a search of material (a checkmate in two must force mate against every reply), and the practice positions are legal with White to move.
 - **Chess bots:** every bot plays only legal moves, the stronger bots find mate-in-one and grab a hanging queen, and the search wins a king-and-queen endgame.
 - **Checkers bots:** every bot plays only legal moves, the search finds the double jump, and it beats a random player.
@@ -305,7 +339,7 @@ python -m http.server 8765 --directory docs   # then open http://localhost:8765/
 node --test web-tests/*.test.mjs
 ```
 
-The Node tests port the app's tests (move-generation counts, bot behaviour, and that every lesson is solvable), so the two versions are held to the same standard. `nearby.test.mjs` runs the web Play Nearby session over in-memory links (a port of the app's session tests), checks the invite codes, and plays whole chess and checkers games through the real controllers on both sides. The WebRTC connection itself needs a real browser and isn't covered there.
+The Node tests port the app's tests (move-generation counts, bot behaviour, and that every lesson is solvable), so the two versions are held to the same standard. `nearby.test.mjs` runs the web Play Nearby session over in-memory links (a port of the app's session tests), checks the invite codes, and plays whole chess, checkers and Go games through the real controllers on both sides. The WebRTC connection itself needs a real browser and isn't covered there.
 
 ## Project layout
 
@@ -313,7 +347,7 @@ The Node tests port the app's tests (move-generation counts, bot behaviour, and 
 app/src/main/java/com/example/chess/
   engine/         Chess rules, notation, evaluation, alpha-beta AI, coach helpers
   checkers/       Checkers rules, AI, coach helpers, checkers lessons
-  go/             Go rules, the Go lessons and their goals
+  go/             Go rules, lessons, puzzles, game records and scoring (GoGame), the quick playout board (GoFast), the opponents (GoBots)
   lessons/        Chess lesson model, goals, solver and catalog; the puzzle ladder; practice positions
   data/           Saved progress and settings, game selection
   audio/          Synthesized sound effects and the text-to-speech narrator

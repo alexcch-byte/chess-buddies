@@ -1,7 +1,7 @@
 // One game between two browsers, from either side. Port of NearbySession.kt (and Pairing.kt's constants).
 //
 // The host waits for a friend; the guest connects. After the handshake the two are equals: each browser keeps its own
-// copy of the game and they swap moves. This file knows nothing about chess or checkers: a move is a short piece of text
+// copy of the game and they swap moves. This file knows nothing about chess, checkers or Go: a move is a short piece of text
 // (its "wire" name) and a move number. It is driven by calling update(now) about twenty times a second and reports what
 // happened through events: { type: "joined" | "resumed" | "lost" | "move" | ... }.
 //
@@ -14,14 +14,33 @@
 // The two apps can't play each other (different transports), so the message shapes are free to differ.
 
 export const Nearby = Object.freeze({
-  VERSION: 1,
+  // Version 2 added Go. A browser still running the older page can't play it, so it is told to reload.
+  VERSION: 2,
   HEARTBEAT_MS: 1000,
   /** No news for this long means the other browser has gone quiet. */
   LOST_AFTER_MS: 6000,
   HANDSHAKE_TIMEOUT_MS: 12_000,
   CHESS: "chess",
   CHECKERS: "checkers",
+  GO: "go",
 });
+
+/**
+ * A Go game says its board and its rules in the kind it sends: "go:7:full" or "go:5:capture:3" (the first to capture
+ * three stones wins). Chess and checkers are just "chess" and "checkers".
+ */
+export function goKind({ size = 7, mode = "full", target = 3 } = {}) {
+  return mode === "capture" ? `go:${size}:capture:${target}` : `go:${size}:full`;
+}
+
+/** What a kind means: { game } for chess and checkers, and { game: "go", size, mode, target } for Go. */
+export function parseKind(kind) {
+  const [game, size, mode, target] = String(kind).split(":");
+  if (game !== Nearby.GO) return { game: String(kind) };
+  const n = [5, 7, 9].includes(Number(size)) ? Number(size) : 7;
+  const t = Math.min(9, Math.max(1, Math.round(Number(target)) || 3));
+  return { game: Nearby.GO, size: n, mode: mode === "capture" ? "capture" : "full", target: t };
+}
 
 export const State = Object.freeze({ WAITING: "waiting", LIVE: "live", LOST: "lost", CLOSED: "closed" });
 
@@ -43,7 +62,7 @@ export function newToken() {
  * A source hands out links as they connect: poll(): Link | null, and stop().
  */
 export class NearbySession {
-  /** Wait for a friend. kind is Nearby.CHESS or Nearby.CHECKERS; hostIsFirst means the host plays White or Red. */
+  /** Wait for a friend. kind is Nearby.CHESS, Nearby.CHECKERS or goKind(...); hostIsFirst means the host plays White, Red or Black. */
   static host(kind, hostIsFirst, source) { return new NearbySession(true, kind, hostIsFirst, source); }
 
   /** Join a game. The source hands over the link once the connection is open (and again after a reconnect). */
@@ -51,10 +70,10 @@ export class NearbySession {
 
   constructor(isHost, kind, hostIsFirst, source) {
     this.isHost = isHost;
-    /** "chess" or "checkers". A guest learns it from the host. */
+    /** "chess", "checkers" or a Go kind (see goKind). A guest learns it from the host. */
     this.kind = kind;
     this.state = State.WAITING;
-    /** True when this browser plays White (chess) or Red (checkers). A guest learns it when it joins. */
+    /** True when this browser plays White (chess), Red (checkers) or Black (Go). A guest learns it when it joins. */
     this.iAmFirst = isHost ? hostIsFirst : !hostIsFirst;
     /** Asked for when the browsers (re)join, so the other side can catch up. Set by whoever owns the game. */
     this.moveSource = () => [];

@@ -55,6 +55,14 @@ interface MatchSession {
     /** Changes for every finished game, to restart the celebration. */
     val gameNumber: Int
 
+    // Go has a pass button. Chess and checkers leave these alone.
+    /** True for a game that can be passed (Go, when it isn't Capture Go). The button is shown if so. */
+    val hasPass: Boolean get() = false
+    val canPass: Boolean get() = false
+    fun pass() {}
+    /** True when the given side's last move was a pass, to show under its name. */
+    fun passedLast(firstSide: Boolean): Boolean = false
+
     fun requestHint()
     fun undo()
     fun newGame()

@@ -162,12 +162,13 @@ class GoPosition(val size: Int, private val board: IntArray, val toPlay: Int = S
     }
 
     /**
-     * How many eyes the group on point [i] has: separate empty regions that only that group's stones (and the edge of
-     * the board) surround. A group with two eyes can never be captured, because the opponent can't fill both (suicide).
+     * How many eyes the group on point [i] has: separate empty regions next to the group that only stones of its colour
+     * (and the edge of the board) surround. A stone of its own colour inside the eye space is fine, even if it isn't
+     * joined to the group: that's how the key point of a "bent three" makes two eyes. A group with two eyes can never
+     * be captured, because the opponent can't fill both (suicide).
      */
     fun eyes(i: Int): Int {
         val g = group(i) ?: return 0
-        val mine = g.stones.toHashSet()
         val seen = HashSet<Int>()
         var eyes = 0
         for (lib in g.liberties) {
@@ -180,7 +181,7 @@ class GoPosition(val size: Int, private val board: IntArray, val toPlay: Int = S
                 for (n in neighbors(p)) {
                     if (board[n] == Stone.EMPTY) {
                         if (seen.add(n)) stack.add(n)
-                    } else if (n !in mine) {
+                    } else if (board[n] != g.color) {
                         enclosed = false
                     }
                 }

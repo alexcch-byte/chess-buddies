@@ -6,7 +6,8 @@ import java.util.Random
 /** Constants shared by both tablets. Bump [VERSION] whenever a message changes shape. */
 object Nearby {
     const val GAME_ID = "chessbuddies"
-    const val VERSION = 1
+    // Version 2 added Go: a tablet still running the older app is told it has a different version.
+    const val VERSION = 2
     const val TCP_PORT = 47791
     const val BEACON_PORT = 47792
 

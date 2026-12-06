@@ -35,6 +35,10 @@ data class GoDecor(
     val wrongPoint: Int? = null,
     /** Small green dots, for pointing things out (like liberties during an intro). */
     val dots: Set<Int> = emptySet(),
+    /** After a counted game: stones that couldn't live, drawn faded. */
+    val dead: Set<Int> = emptySet(),
+    /** After a counted game: who owns each point (Stone.BLACK or Stone.WHITE), drawn as little squares on empty points and dead stones. */
+    val owner: IntArray? = null,
 )
 
 private const val GOBAN_BOX = 800f
@@ -216,7 +220,26 @@ fun GoBoard(
         // Stones.
         for (i in 0 until position.pointCount) {
             val color = position[i]
-            if (color == Stone.BLACK || color == Stone.WHITE) drawStone(color, center(i), radius)
+            if (color == Stone.BLACK || color == Stone.WHITE) drawStone(color, center(i), radius, alpha = if (i in decor.dead) 0.4f else 1f)
+        }
+        // After a counted game: a small square on every point that belongs to one side.
+        decor.owner?.let { owner ->
+            val half = cell * 0.11f
+            for (i in owner.indices) {
+                val side = owner[i]
+                if ((side != Stone.BLACK && side != Stone.WHITE) || (position[i] != Stone.EMPTY && i !in decor.dead)) continue
+                val c = center(i)
+                val black = side == Stone.BLACK
+                val corner = CornerRadius(half * 0.25f, half * 0.25f)
+                drawRoundRect(if (black) Color(0xFF2A2640) else Color.White, topLeft = c - Offset(half, half), size = Size(half * 2, half * 2), cornerRadius = corner)
+                drawRoundRect(
+                    if (black) Color.White else Color(0xFF2A2640),
+                    topLeft = c - Offset(half, half),
+                    size = Size(half * 2, half * 2),
+                    cornerRadius = corner,
+                    style = Stroke(width = maxOf(2.5f, cell * 0.03f)),
+                )
+            }
         }
 
         // High-contrast last-move ring.

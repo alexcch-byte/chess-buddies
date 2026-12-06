@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.chess.data.GameKind
+import com.example.chess.go.GoMode
 import com.example.chess.net.BluetoothSupport
 import com.example.chess.net.PairCode
 import com.example.chess.theme.Kid
@@ -198,7 +199,9 @@ fun NearbyScreen(
 
 @Composable
 private fun ChooseStage(controller: NearbyController, game: GameKind, onHost: () -> Unit, onJoin: () -> Unit) {
-    val firstName = if (game == GameKind.CHESS) "White" else "Red"
+    val isGo = game == GameKind.GO
+    val firstName = when (game) { GameKind.CHESS -> "White"; GameKind.GO -> "Black"; else -> "Red" }
+    val secondName = if (isGo) "White" else "Black"
     Text("📡", fontSize = 56.sp)
     Text(
         "Play ${game.title} with a friend on another tablet. Both tablets need Chess Buddies.",
@@ -223,10 +226,30 @@ private fun ChooseStage(controller: NearbyController, game: GameKind, onHost: ()
     KidCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("Start a game", style = MaterialTheme.typography.titleLarge, color = Kid.Ink)
+            if (isGo) {
+                Text("Board size", style = MaterialTheme.typography.bodyMedium, color = Kid.InkSoft)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    for ((n, label) in listOf(5 to "Tiny 5×5", 7 to "Small 7×7", 9 to "Big 9×9")) {
+                        Chip(label, controller.goSetup.size == n, Modifier.weight(1f)) { controller.goSetup = controller.goSetup.copy(size = n) }
+                    }
+                }
+                Text("How to play", style = MaterialTheme.typography.bodyMedium, color = Kid.InkSoft)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Chip("Capture Go", controller.goSetup.mode == GoMode.CAPTURE, Modifier.weight(1f)) { controller.goSetup = controller.goSetup.copy(mode = GoMode.CAPTURE) }
+                    Chip("Full game", controller.goSetup.mode == GoMode.FULL, Modifier.weight(1f)) { controller.goSetup = controller.goSetup.copy(mode = GoMode.FULL) }
+                }
+                Text(
+                    if (controller.goSetup.mode == GoMode.CAPTURE) "The first to capture 3 stones wins. Easy to learn!"
+                    else "Surround space and capture stones. Pass when nothing is left, and the points are counted.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Kid.InkSoft,
+                    textAlign = TextAlign.Center,
+                )
+            }
             Text("I want to be…", style = MaterialTheme.typography.bodyMedium, color = Kid.InkSoft)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 Chip(firstName, controller.hostFirst, Modifier.weight(1f)) { controller.hostFirst = true }
-                Chip("Black", !controller.hostFirst, Modifier.weight(1f)) { controller.hostFirst = false }
+                Chip(secondName, !controller.hostFirst, Modifier.weight(1f)) { controller.hostFirst = false }
             }
             KidButton("Start a game", onHost, emoji = "🏠", color = Kid.Green, shade = Kid.GreenDark)
         }

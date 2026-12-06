@@ -3,11 +3,12 @@
 // Run with: node --test web-tests/nearby.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { NearbySession, Nearby, State, Wire, reconcile } from "../docs/play/js/nearby/session.js";
+import { NearbySession, Nearby, State, Wire, reconcile, goKind, parseKind } from "../docs/play/js/nearby/session.js";
 import { NearbyMatch } from "../docs/play/js/nearby/match-link.js";
 import { encodeSignal, decodeSignal, extractCode, inviteLink, codeFromHash, SignalError } from "../docs/play/js/nearby/signal.js";
 import { ChessMatchController } from "../docs/play/js/controllers/match-chess.js";
 import { CheckersMatchController } from "../docs/play/js/controllers/match-checkers.js";
+import { GoMatchController } from "../docs/play/js/controllers/match-go.js";
 import { uci } from "../docs/play/js/chess/position.js";
 
 // ---------- in-memory links ----------
@@ -666,4 +667,114 @@ test("checkers: twelve moves in a row stay in step on both sides, then colors sw
   assert.equal(guest.playerRed, true);
   host.destroy();
   guest.destroy();
+});
+
+// ---------- Go ----------
+
+test("a Go game says its board and rules in its kind, and a bad kind falls back to something safe", () => {
+  assert.equal(goKind({ size: 7, mode: "full" }), "go:7:full");
+  assert.equal(goKind({ size: 5, mode: "capture", target: 3 }), "go:5:capture:3");
+  assert.deepEqual(parseKind("go:9:full"), { game: "go", size: 9, mode: "full", target: 3 });
+  assert.deepEqual(parseKind("go:5:capture:1"), { game: "go", size: 5, mode: "capture", target: 1 });
+  assert.deepEqual(parseKind("go:42:nonsense:x"), { game: "go", size: 7, mode: "full", target: 3 });
+  assert.deepEqual(parseKind("chess"), { game: "chess" });
+  assert.deepEqual(parseKind("checkers"), { game: "checkers" });
+  assert.equal(Nearby.VERSION >= 2, true, "older pages are told to reload");
+});
+
+function goPair(options = { size: 5, mode: "full" }) {
+  const kind = goKind(options);
+  const w = joined({ kind });
+  assert.equal(w.guest.kind, kind, "the guest learns the rules from the host");
+  const setup = parseKind(w.guest.kind);
+  const host = new GoMatchController(null, w.host.iAmFirst, parseKind(kind), stubCtx, w.host);
+  const guest = new GoMatchController(null, w.guest.iAmFirst, setup, stubCtx, w.guest);
+  return { w, host, guest, all: [host, guest] };
+}
+
+const pt = (size, name) => (name.charCodeAt(0) - 97) + (Number(name.slice(1)) - 1) * size;
+
+function goPlay(pair, c, name) {
+  const i = pt(c.size, name);
+  c.onPoint(i);
+  pair.w.run(4);
+}
+
+test("go: stones cross over, each side moves only on its own turn, and an illegal tap sends nothing", () => {
+  const p = goPair();
+  assert.equal(p.host.nearbySideFirst, true);
+  assert.equal(p.guest.nearbySideFirst, false);
+  assert.equal(p.host.isHumanTurn, true);
+  assert.equal(p.guest.isHumanTurn, false);
+  goPlay(p, p.host, "c3");
+  assert.deepEqual(p.guest.wires(), ["12"]);
+  assert.equal(p.guest.isHumanTurn, true);
+  assert.equal(p.host.isHumanTurn, false);
+  p.host.onPoint(pt(5, "a1")); // not the host's turn
+  p.w.run(4);
+  assert.deepEqual(p.guest.wires(), ["12"]);
+  goPlay(p, p.guest, "c3"); // the point is taken: nothing is sent
+  assert.deepEqual(p.host.wires(), ["12"]);
+  assert.match(p.guest.coachText, /already a stone/);
+  goPlay(p, p.guest, "c2");
+  assert.deepEqual(p.host.wires(), ["12", "7"]);
+  assert.equal(p.host.position.get(pt(5, "c2")), 2, "the host sees White's stone");
+  assert.equal(p.host.canUndo, false, "no take-backs in a game with a friend");
+  assert.equal(p.host.canPass, true);
+  p.all.forEach((c) => c.destroy());
+});
+
+test("go: a capture is announced, and Capture Go ends with the right words on each side", () => {
+  const p = goPair({ size: 5, mode: "capture", target: 1 });
+  for (const [c, n] of [[p.host, "c2"], [p.guest, "c3"], [p.host, "b3"], [p.guest, "a1"], [p.host, "d3"], [p.guest, "e1"]]) goPlay(p, c, n);
+  assert.equal(p.host.canPass, false, "no passing in Capture Go");
+  goPlay(p, p.host, "c4");
+  assert.equal(p.host.result.headline, "You won!");
+  assert.equal(p.host.result.celebrate, true);
+  assert.equal(p.guest.result.headline, "Your friend won this time.");
+  assert.match(p.guest.result.explanation, /first to capture a stone/);
+  assert.equal(p.guest.isHumanTurn, false);
+  assert.equal(p.guest.capturesOf(1), 1);
+  p.all.forEach((c) => c.destroy());
+});
+
+test("go: both players passing counts the game the same way on both sides", () => {
+  const p = goPair({ size: 5, mode: "full" });
+  for (const [c, n] of [[p.host, "c2"], [p.guest, "c4"], [p.host, "b3"], [p.guest, "d4"], [p.host, "d3"], [p.guest, "b4"]]) goPlay(p, c, n);
+  p.host.pass();
+  p.w.run(4);
+  assert.deepEqual(p.guest.wires().slice(-1), ["p"], "a pass is sent as p");
+  assert.match(p.guest.coachText, /Your friend passed/);
+  assert.equal(p.guest.outcome, null);
+  p.guest.pass();
+  p.w.run(4);
+  assert.ok(p.host.outcome && p.guest.outcome, "the game is over for both");
+  assert.equal(p.host.outcome.reason, "score");
+  assert.deepEqual(p.host.outcome.owner, p.guest.outcome.owner, "both browsers count the same points");
+  assert.equal(p.host.outcome.blackWins, p.guest.outcome.blackWins);
+  assert.equal(p.host.result.headline === "You won!", p.guest.result.headline !== "You won!");
+  p.all.forEach((c) => c.destroy());
+});
+
+test("go: playing again swaps colors on a fresh board, and a late friend catches up", () => {
+  const p = goPair();
+  goPlay(p, p.host, "c3");
+  p.host.newGame();
+  p.w.run(4);
+  assert.equal(p.guest.friendRequest, "Your friend wants to play again!");
+  p.guest.answerFriendRequest(true);
+  p.w.run(4);
+  assert.deepEqual(p.host.wires(), []);
+  assert.equal(p.host.playerBlack, false);
+  assert.equal(p.guest.playerBlack, true);
+  assert.equal(p.guest.isHumanTurn, true);
+  goPlay(p, p.guest, "b2");
+  goPlay(p, p.host, "d4");
+  // A guest that lost its place is brought up to date from the host's list.
+  p.guest.rebuild([]);
+  p.w.run(4);
+  p.w.tick(Nearby.LOST_AFTER_MS + 1000, [p.w.host]);
+  p.w.run(60);
+  assert.deepEqual(p.guest.wires(), p.host.wires());
+  p.all.forEach((c) => c.destroy());
 });

@@ -63,7 +63,11 @@ class PairingTest {
         assertNull(BeaconReceiver.parse("someothergame|1|chess|1|x|0", "1.2.3.4"))
         assertNull(BeaconReceiver.parse("chessbuddies|99|chess|1|x|0", "1.2.3.4"))
         assertNull(BeaconReceiver.parse("garbage", "1.2.3.4"))
-        assertEquals(PairCode.AVATARS.size - 1, BeaconReceiver.parse("chessbuddies|1|chess|1|x|999", "1.2.3.4")!!.avatar)
+        assertEquals(PairCode.AVATARS.size - 1, BeaconReceiver.parse("chessbuddies|${Nearby.VERSION}|chess|1|x|999", "1.2.3.4")!!.avatar)
+        assertNull("a tablet with an older app is not offered", BeaconReceiver.parse("chessbuddies|${Nearby.VERSION - 1}|chess|1|x|0", "1.2.3.4"))
+        // A Go game names its board and rules in its kind.
+        val go = BeaconReceiver.parse(BeaconSender.payload("go:7:capture:3", 47791, "sid2", 1), "192.168.1.21")!!
+        assertEquals("go:7:capture:3", go.kind)
     }
 
     @Test

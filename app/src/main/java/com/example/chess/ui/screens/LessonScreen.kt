@@ -287,7 +287,8 @@ private fun FinishedCard(
                 }
             } else {
                 Text(
-                    if (s.lesson.puzzles) "You solved every puzzle! Try a Practice Match to use your sharp eyes."
+                    if (s.lesson is GoLesson && s.lesson.puzzles) "You solved every Go puzzle! You read the board like a pro."
+                    else if (s.lesson.puzzles) "You solved every puzzle! Try a Practice Match to use your sharp eyes."
                     else if (s.lesson is GoLesson) "You finished every Go lesson! You know the basics of the game now."
                     else "You finished every lesson! Try a Practice Match to use your new skills.",
                     style = MaterialTheme.typography.bodyLarge,

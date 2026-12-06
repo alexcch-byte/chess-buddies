@@ -167,13 +167,14 @@ export class GoPosition {
   }
 
   /**
-   * How many eyes the group on point i has: separate empty regions that only that group's stones (and the edge of the
-   * board) surround. A group with two eyes can never be captured, because the opponent can't fill both (suicide).
+   * How many eyes the group on point i has: separate empty regions next to the group that only stones of its colour
+   * (and the edge of the board) surround. A stone of its own colour inside the eye space is fine, even if it isn't
+   * joined to the group: that's how the key point of a "bent three" makes two eyes. A group with two eyes can never
+   * be captured, because the opponent can't fill both (suicide).
    */
   eyes(i) {
     const g = this.group(i);
     if (!g) return 0;
-    const mine = new Set(g.stones);
     const seen = new Set();
     let eyes = 0;
     for (const lib of g.liberties) {
@@ -184,7 +185,7 @@ export class GoPosition {
       while (stack.length) {
         const p = stack.pop();
         for (const n of this.neighbors(p)) {
-          if (this.board[n] === EMPTY) { if (!seen.has(n)) { seen.add(n); stack.push(n); } } else if (!mine.has(n)) enclosed = false;
+          if (this.board[n] === EMPTY) { if (!seen.has(n)) { seen.add(n); stack.push(n); } } else if (this.board[n] !== g.color) enclosed = false;
         }
       }
       if (enclosed) eyes++;

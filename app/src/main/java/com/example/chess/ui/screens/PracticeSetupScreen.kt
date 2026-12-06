@@ -43,10 +43,14 @@ import com.example.chess.data.GameKind
 import com.example.chess.data.ProgressStore
 import com.example.chess.engine.Bot
 import com.example.chess.engine.Piece
+import com.example.chess.go.GoBots
+import com.example.chess.go.GoMode
+import com.example.chess.go.Stone
 import com.example.chess.lessons.PracticePositions
 import com.example.chess.theme.Kid
 import com.example.chess.ui.board.CheckerIcon
 import com.example.chess.ui.board.PieceIcon
+import com.example.chess.ui.board.StoneIcon
 import com.example.chess.ui.components.AnimalAvatar
 import com.example.chess.ui.components.KidButton
 import com.example.chess.ui.components.KidScreen
@@ -57,14 +61,20 @@ import kotlin.random.Random
 private enum class ColorChoice { FIRST, SECOND, RANDOM }
 
 /**
- * Pick an opponent and a side. [onStart] gets whether the player takes the side that moves first, and the practice
- * position to start from (chess only; null is the usual opening).
+ * Pick an opponent and a side. [onStart] gets whether the player takes the side that moves first, the practice
+ * position to start from (chess only; null is the usual opening) and the board size (Go only).
  */
 @Composable
-fun PracticeSetupScreen(game: GameKind, progress: ProgressStore, onStart: (Bot, playerFirst: Boolean, positionId: String?) -> Unit, onBack: () -> Unit) {
+fun PracticeSetupScreen(
+    game: GameKind,
+    progress: ProgressStore,
+    onStart: (Bot, playerFirst: Boolean, positionId: String?, goSize: Int) -> Unit,
+    onBack: () -> Unit,
+) {
     var botId by rememberSaveable { mutableStateOf(Bot.BUNNY.id) }
     var color by rememberSaveable { mutableStateOf(ColorChoice.FIRST) }
     var positionId by rememberSaveable { mutableStateOf<String?>(null) }
+    var goSize by rememberSaveable { mutableStateOf(7) }
     val bot = Bot.byId(botId)
     // A practice position always has you playing White, so the colour choice goes away.
     val positionPicked = game == GameKind.CHESS && positionId != null
@@ -81,7 +91,7 @@ fun PracticeSetupScreen(game: GameKind, progress: ProgressStore, onStart: (Bot, 
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) { SectionLabel("Choose your opponent", Modifier.padding(start = 4.dp)) }
                 items(Bot.entries, key = { it.id }) { b ->
-                    BotCard(b, selected = b == bot, wins = progress.winsAgainst(game, b), onClick = { botId = b.id })
+                    BotCard(b, selected = b == bot, wins = progress.winsAgainst(game, b), onClick = { botId = b.id }, modeLine = if (game == GameKind.GO) goModeLine(b) else null)
                 }
                 if (game == GameKind.CHESS) {
                     item(span = { GridItemSpan(maxLineSpan) }) { SectionLabel("What do you want to play?", Modifier.padding(start = 4.dp, top = 6.dp)) }
@@ -113,10 +123,21 @@ fun PracticeSetupScreen(game: GameKind, progress: ProgressStore, onStart: (Bot, 
                                 textAlign = TextAlign.Center,
                             )
                         } else {
-                            SectionLabel(if (game == GameKind.CHESS) "Choose your pieces" else "Choose your checkers", Modifier.padding(start = 4.dp))
+                            SectionLabel(
+                                when (game) { GameKind.CHESS -> "Choose your pieces"; GameKind.GO -> "Choose your stones"; else -> "Choose your checkers" },
+                                Modifier.padding(start = 4.dp),
+                            )
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 for (choice in ColorChoice.entries) {
                                     ColorChip(game, choice, selected = choice == color, onClick = { color = choice }, modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                        if (game == GameKind.GO) {
+                            SectionLabel("Choose the board", Modifier.padding(start = 4.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                for ((n, label) in listOf(5 to "Tiny 5×5", 7 to "Small 7×7", 9 to "Big 9×9")) {
+                                    SizeChip(label, selected = goSize == n, onClick = { goSize = n }, modifier = Modifier.weight(1f))
                                 }
                             }
                         }
@@ -130,9 +151,9 @@ fun PracticeSetupScreen(game: GameKind, progress: ProgressStore, onStart: (Bot, 
                                     color == ColorChoice.SECOND -> false
                                     else -> Random.nextBoolean()
                                 }
-                                onStart(bot, first, if (positionPicked) positionId else null)
+                                onStart(bot, first, if (positionPicked) positionId else null, goSize)
                             },
-                            emoji = if (game == GameKind.CHESS) "♟️" else "🔴",
+                            emoji = when (game) { GameKind.CHESS -> "♟️"; GameKind.GO -> "⚫"; else -> "🔴" },
                             color = Kid.Green,
                             shade = Kid.GreenDark,
                             modifier = Modifier.fillMaxWidth(),
@@ -145,7 +166,7 @@ fun PracticeSetupScreen(game: GameKind, progress: ProgressStore, onStart: (Bot, 
 }
 
 @Composable
-private fun BotCard(bot: Bot, selected: Boolean, wins: Int, onClick: () -> Unit) {
+private fun BotCard(bot: Bot, selected: Boolean, wins: Int, onClick: () -> Unit, modeLine: String? = null) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -177,6 +198,10 @@ private fun BotCard(bot: Bot, selected: Boolean, wins: Int, onClick: () -> Unit)
         Text(levelLabel(bot.level), style = MaterialTheme.typography.labelMedium, color = Kid.Purple)
         Spacer(Modifier.height(4.dp))
         Text(bot.blurb, style = MaterialTheme.typography.bodyMedium, color = Kid.InkSoft, minLines = 2)
+        if (modeLine != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(modeLine, style = MaterialTheme.typography.labelMedium, color = Kid.Purple, textAlign = TextAlign.Center)
+        }
         if (wins > 0) {
             Spacer(Modifier.height(6.dp))
             Text("🏆 You won $wins ${if (wins == 1) "time" else "times"}!", style = MaterialTheme.typography.labelMedium, color = Kid.GreenDark)
@@ -214,11 +239,37 @@ private fun PositionCard(emoji: String, title: String, blurb: String, wins: Int,
 
 private fun levelLabel(level: Int): String = "★".repeat(level) + "☆".repeat(5 - level)
 
+/** Which kind of Go game this animal plays. */
+private fun goModeLine(bot: Bot): String {
+    val s = GoBots.setupFor(bot.level, 7)
+    return when {
+        s.mode == GoMode.FULL -> "Plays a full game"
+        s.target == 1 -> "Capture Go: first to capture 1 stone"
+        else -> "Capture Go: first to capture ${s.target} stones"
+    }
+}
+
+@Composable
+private fun SizeChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .heightIn(min = 60.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (selected) Kid.Purple else Color.White)
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Text(label, style = MaterialTheme.typography.titleMedium, color = if (selected) Color.White else Kid.Ink, textAlign = TextAlign.Center)
+    }
+}
+
 @Composable
 private fun ColorChip(game: GameKind, choice: ColorChoice, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val label = when (choice) {
-        ColorChoice.FIRST -> if (game == GameKind.CHESS) "White" else "Red"
-        ColorChoice.SECOND -> "Black"
+        ColorChoice.FIRST -> when (game) { GameKind.CHESS -> "White"; GameKind.GO -> "Black"; else -> "Red" }
+        ColorChoice.SECOND -> if (game == GameKind.GO) "White" else "Black"
         ColorChoice.RANDOM -> "Surprise me"
     }
     Row(
@@ -233,6 +284,7 @@ private fun ColorChip(game: GameKind, choice: ColorChoice, selected: Boolean, on
     ) {
         when {
             choice == ColorChoice.RANDOM -> Text("🎲", fontSize = 26.sp)
+            game == GameKind.GO -> StoneIcon(if (choice == ColorChoice.FIRST) Stone.BLACK else Stone.WHITE, Modifier.size(36.dp))
             game == GameKind.CHESS -> PieceIcon(if (choice == ColorChoice.FIRST) Piece.KING else -Piece.KING, Modifier.size(36.dp))
             else -> CheckerIcon(if (choice == ColorChoice.FIRST) Checker.RED else Checker.BLACK, Modifier.size(36.dp))
         }

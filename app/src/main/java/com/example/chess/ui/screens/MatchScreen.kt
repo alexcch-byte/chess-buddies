@@ -50,6 +50,8 @@ import com.example.chess.engine.Bot
 import com.example.chess.engine.Coach
 import com.example.chess.engine.Piece
 import com.example.chess.engine.Position
+import com.example.chess.go.GoSetup
+import com.example.chess.go.Stone
 import com.example.chess.lessons.PracticePosition
 import com.example.chess.net.NearbySession
 import com.example.chess.theme.Kid
@@ -58,7 +60,10 @@ import com.example.chess.ui.board.CheckerIcon
 import com.example.chess.ui.board.CheckersBoard
 import com.example.chess.ui.board.CheckersDecor
 import com.example.chess.ui.board.ChessBoard
+import com.example.chess.ui.board.GoBoard
+import com.example.chess.ui.board.GoDecor
 import com.example.chess.ui.board.PieceIcon
+import com.example.chess.ui.board.StoneIcon
 import com.example.chess.ui.components.AnimalAvatar
 import com.example.chess.ui.components.CoachBubble
 import com.example.chess.ui.components.Confetti
@@ -158,6 +163,56 @@ fun CheckersMatchScreen(
         sideIcon = { red, modifier -> CheckerIcon(if (red) Checker.RED else Checker.BLACK, modifier) },
         captured = { red -> CheckersCapturedRow(c.position, byRed = red) },
     )
+}
+
+@Composable
+fun GoMatchScreen(
+    bot: Bot?,
+    playerBlack: Boolean,
+    setup: GoSetup,
+    progress: ProgressStore,
+    sound: SoundFx,
+    onBack: () -> Unit,
+    /** Set to play a friend on another tablet. */
+    nearby: NearbySession? = null,
+) {
+    val scope = rememberCoroutineScope()
+    val c = remember(bot, playerBlack, setup, nearby) { GoMatchController(bot, playerBlack, setup, scope, sound, progress, nearby) }
+    MatchScreen(
+        session = c,
+        title = if (nearby != null) "Go Nearby" else "Go Practice",
+        onBack = onBack,
+        board = { modifier ->
+            val scoring = c.scoring
+            GoBoard(
+                position = c.position,
+                onPoint = c::onPoint,
+                modifier = modifier,
+                interactive = c.isHumanTurn,
+                decor = GoDecor(
+                    lastMove = c.lastMove,
+                    hint = c.hint,
+                    wrongPoint = c.wrongPoint,
+                    dead = scoring?.dead?.toSet() ?: emptySet(),
+                    owner = scoring?.owner,
+                ),
+            )
+        },
+        sideIcon = { black, modifier -> StoneIcon(if (black) Stone.BLACK else Stone.WHITE, modifier) },
+        captured = { black -> GoCapturedRow(c, black) },
+    )
+}
+
+/** The stones [black] has captured: how many, and in Capture Go how many it takes to win. */
+@Composable
+private fun GoCapturedRow(c: GoMatchController, black: Boolean) {
+    val color = if (black) Stone.BLACK else Stone.WHITE
+    val taken = c.game.capturedBy(color)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        StoneIcon(Stone.other(color), Modifier.size(20.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(if (c.isCapture) "$taken / ${c.target}" else "$taken", style = MaterialTheme.typography.titleMedium, color = Kid.GreenDark)
+    }
 }
 
 /** Shared match layout: the board, both players, Sir Hops and the game buttons. */
@@ -339,6 +394,7 @@ private fun PlayerStrip(
                     isBot && s.thinking -> ThinkingDots()
                     toMove && mine == false -> Text("Their turn", style = MaterialTheme.typography.labelMedium, color = Kid.InkSoft)
                     toMove && !isBot -> Text("Your turn!", style = MaterialTheme.typography.labelMedium, color = Kid.Purple)
+                    s.passedLast(first) -> Text("Passed", style = MaterialTheme.typography.labelMedium, color = Kid.InkSoft)
                     else -> Text(" ", style = MaterialTheme.typography.labelMedium)
                 }
             }
@@ -418,6 +474,7 @@ private fun Controls(s: MatchSession, onNewGame: () -> Unit) {
             KidButton("Hint", s::requestHint, emoji = "💡", color = Kid.Orange, shade = Kid.OrangeDark, small = true, enabled = s.isHumanTurn)
         }
         val nearby = s.nearbySideFirst != null
+        if (s.hasPass) KidButton("Pass", s::pass, emoji = "✋", color = Kid.Green, shade = Kid.GreenDark, small = true, enabled = s.canPass)
         // A move can't be taken back on a friend's tablet, and each tablet already faces its own player.
         if (!nearby) KidButton("Undo", s::undo, emoji = "↩️", color = Kid.Blue, shade = Color(0xFF0767B3), small = true, enabled = s.canUndo)
         if (s.bot == null && !nearby) {

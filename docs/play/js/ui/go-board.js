@@ -56,7 +56,10 @@ export class GoBoard {
     this.svg.addEventListener("click", (e) => this.#click(e));
   }
 
-  /** props: { position, interactive, decor } where decor has lastMove, stars, marks, hint, wrongPoint and dots. */
+  /**
+   * props: { position, interactive, decor } where decor has lastMove, stars, marks, hint, wrongPoint and dots, and, for a
+   * counted game, dead (a set of stones that couldn't live, drawn faded) and owner (who owns each point, drawn as little squares).
+   */
   update(props) {
     this.props = props;
     this.#render();
@@ -141,7 +144,19 @@ export class GoBoard {
       const color = position.board[i];
       if (color !== BLACK && color !== WHITE) continue;
       const [cx, cy] = c(i);
-      s += `<g transform="translate(${cx} ${cy}) scale(${radius / 45})">${stoneUse(color)}</g>`;
+      const faded = decor.dead?.has(i) ? ` opacity="0.4"` : "";
+      s += `<g transform="translate(${cx} ${cy}) scale(${radius / 45})"${faded}>${stoneUse(color)}</g>`;
+    }
+    // After a counted game: a small square on every point that belongs to one side (empty points and dead stones).
+    if (decor.owner) {
+      const half = cell * 0.11;
+      for (let i = 0; i < position.board.length; i++) {
+        const side = decor.owner[i];
+        if ((side !== BLACK && side !== WHITE) || (position.board[i] && !decor.dead?.has(i))) continue;
+        const [cx, cy] = c(i);
+        const black = side === BLACK;
+        s += `<rect x="${cx - half}" y="${cy - half}" width="${half * 2}" height="${half * 2}" rx="${half * 0.25}" fill="${black ? "#2A2640" : "#FFFFFF"}" stroke="${black ? "#FFFFFF" : "#2A2640"}" stroke-width="${Math.max(2.5, cell * 0.03)}"/>`;
+      }
     }
     // The last stone placed gets a crisp high-contrast ring.
     if (decor.lastMove !== null && decor.lastMove !== undefined && position.board[decor.lastMove]) {

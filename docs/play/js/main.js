@@ -9,6 +9,7 @@ import { AiClient } from "./ai-client.js";
 import { homeScreen, lessonMapScreen, practiceSetupScreen, settingsScreen } from "./screens/home.js";
 import { lessonScreen } from "./screens/lesson.js";
 import { matchScreen } from "./screens/match.js";
+import { goMatchScreen } from "./screens/match-go.js";
 import { nearbyScreen } from "./screens/nearby.js";
 import { codeFromHash } from "./nearby/signal.js";
 
@@ -25,7 +26,7 @@ const FACTORIES = {
   lessons: lessonMapScreen,
   lesson: lessonScreen,
   practice: practiceSetupScreen,
-  match: matchScreen,
+  match: (ctx, route) => (route.game === "go" ? goMatchScreen(ctx, route) : matchScreen(ctx, route)),
   nearby: nearbyScreen,
   settings: settingsScreen,
 };

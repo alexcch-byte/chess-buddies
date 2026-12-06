@@ -7,8 +7,9 @@ import { THEMES } from "../ui/board.js";
 import { BOTS, botById } from "../chess/ai.js";
 import { KNIGHT, KING } from "../chess/position.js";
 import { Checker } from "../checkers/checkers.js";
-import { GAMES, PUZZLES } from "../lessons/catalog.js";
+import { GAMES, puzzlesFor } from "../lessons/catalog.js";
 import { PRACTICE_GROUPS } from "../lessons/positions.js";
+import { goModeFor } from "../go/go-bots.js";
 
 // ---------- Home ----------
 
@@ -50,7 +51,7 @@ export function homeScreen(ctx) {
   const render = () => {
     const game = progress.selectedGame;
     const next = progress.nextLesson(game);
-    const nextPuzzle = progress.nextPuzzleSet();
+    const nextPuzzle = progress.nextPuzzleSet(game);
     const title = GAMES[game].title;
     const menu = h("div", { class: "menu" },
       gameSwitcher(game, (g) => { progress.selectedGame = g; }),
@@ -61,30 +62,28 @@ export function homeScreen(ctx) {
         avatar: sirHops({ happy: true, cls: "avatar" }),
         onClick: () => navigate({ name: "lessons", game }),
       }),
-      // Go is a teaching module for now: lessons only, no matches yet.
-      ...(game === "go" ? [] : [
-      game === "chess" ? menuCard({
-        emoji: "🧩", title: "Chess Puzzles", color: "red",
+      game === "chess" || game === "go" ? menuCard({
+        emoji: "🧩", title: `${title} Puzzles`, color: "red",
         subtitle: nextPuzzle ? `Next up: ${nextPuzzle.title}` : "All puzzles solved. Wow!",
-        badgeText: `⭐ ${progress.puzzleStars()} / ${progress.puzzleMaxStars()}`,
+        badgeText: `⭐ ${progress.puzzleStars(game)} / ${progress.puzzleMaxStars(game)}`,
         onClick: () => navigate({ name: "lessons", game, puzzles: true }),
       }) : null,
       menuCard({
         emoji: "🦊", title: "Practice Match", color: "green",
-        subtitle: `Play ${title.toLowerCase()} with the forest friends`,
+        subtitle: `Play ${game === "go" ? "Go" : title.toLowerCase()} with the forest friends`,
         badgeText: `🏆 ${progress.totalWins(game)}`,
         avatar: animalAvatar(BOTS[2]),
         onClick: () => navigate({ name: "practice", game }),
       }),
-      menuCard({
+      // Two players on one screen isn't in Go yet.
+      game === "go" ? null : menuCard({
         emoji: "🧑‍🤝‍🧑", title: "Play a Friend", color: "orange", subtitle: "Two players, one screen", badgeText: null,
         onClick: () => navigate({ name: "match", game, botId: null, playerFirst: true }),
       }),
       menuCard({
         emoji: "📡", title: "Play Nearby", color: "blue", subtitle: "A friend on another device", badgeText: null,
         onClick: () => navigate({ name: "nearby", game }),
-      })
-      ]),
+      }),
       // The download page sits one level up from the web version.
       h("a", { class: "get-app", href: "../" }, h("span", { "aria-hidden": "true" }, "📲"), h("span", null, "Get the Android app")));
     root.replaceChildren(
@@ -120,10 +119,10 @@ export function lessonMapScreen(ctx, { game, puzzles = false }) {
   const { progress, navigate, back } = ctx;
   const root = h("div", { class: "screen" });
   const render = () => {
-    const g = puzzles ? PUZZLES : GAMES[game];
-    const next = puzzles ? progress.nextPuzzleSet() : progress.nextLesson(game);
-    const stars = puzzles ? progress.puzzleStars() : progress.totalStars(game);
-    const maxStars = puzzles ? progress.puzzleMaxStars() : progress.maxStars(game);
+    const g = puzzles ? puzzlesFor(game) : GAMES[game];
+    const next = puzzles ? progress.nextPuzzleSet(game) : progress.nextLesson(game);
+    const stars = puzzles ? progress.puzzleStars(game) : progress.totalStars(game);
+    const maxStars = puzzles ? progress.puzzleMaxStars(game) : progress.maxStars(game);
     let number = 0;
     const sections = g.units.map((unit, ui) => {
       const color = UNIT_COLORS[ui % UNIT_COLORS.length];
@@ -150,6 +149,11 @@ export function lessonMapScreen(ctx, { game, puzzles = false }) {
 
 const BOT_BG = { bunny: "#FFECEF", kitten: "#FFF0E0", fox: "#FFF2DC", owl: "#EBF3FF", dragon: "#E2F9F5" };
 const levelLabel = (level) => "★".repeat(level) + "☆".repeat(5 - level);
+/** Which kind of Go game this animal plays. */
+const goModeLabel = (bot) => {
+  const m = goModeFor(bot.level);
+  return m.mode === "full" ? "Plays a full game" : m.target === 1 ? "Capture Go: first to capture 1 stone" : `Capture Go: first to capture ${m.target} stones`;
+};
 
 /** One choice in "What do you want to play?": the usual game, or a set-up position to practise. */
 function positionCard({ emoji, title, blurb, wins, selected, onClick }) {
@@ -167,6 +171,7 @@ export function practiceSetupScreen(ctx, { game }) {
   let botId = "bunny";
   let color = "first";
   let positionId = null; // chess only: null is the usual game from the opening
+  let size = 7; // Go only: the board is 5 x 5, 7 x 7 or 9 x 9
   const render = () => {
     const bot = botById(botId);
     const botCards = BOTS.map((b) => {
@@ -179,12 +184,16 @@ export function practiceSetupScreen(ctx, { game }) {
       h("div", { class: "bot-name" }, b.displayName),
       h("div", { class: "bot-level" }, levelLabel(b.level)),
       h("div", { class: "bot-blurb" }, b.blurb),
+      game === "go" ? h("div", { class: "bot-mode" }, goModeLabel(b)) : null,
       wins > 0 ? h("div", { class: "bot-wins" }, `🏆 You won ${wins} ${wins === 1 ? "time" : "times"}!`) : null);
     });
     const chips = ["first", "second", "random"].map((choice) => {
-      const label = choice === "first" ? (game === "chess" ? "White" : "Red") : choice === "second" ? "Black" : "Surprise me";
+      const label = game === "go" ? (choice === "first" ? "Black" : choice === "second" ? "White" : "Surprise me")
+        : choice === "first" ? (game === "chess" ? "White" : "Red") : choice === "second" ? "Black" : "Surprise me";
       const icon = choice === "random"
         ? h("span", { class: "chip-emoji" }, "🎲")
+        : game === "go"
+          ? stoneIcon(choice === "first" ? 1 : 2, "icon chip-icon")
         : game === "chess"
           ? pieceIcon(choice === "first" ? KING : -KING, "icon chip-icon")
           : checkerIcon(choice === "first" ? Checker.RED : Checker.BLACK, "icon chip-icon");
@@ -207,6 +216,10 @@ export function practiceSetupScreen(ctx, { game }) {
         }))),
       ]),
     ];
+    const sizeChips = [[5, "Tiny 5×5"], [7, "Small 7×7"], [9, "Big 9×9"]].map(([n, label]) => h("button", {
+      class: `chip${n === size ? " selected" : ""}`, type: "button", role: "radio", "aria-checked": String(n === size),
+      onclick: () => { size = n; render(); },
+    }, h("span", null, label)));
     const positionPicked = game === "chess" && positionId !== null;
     root.replaceChildren(
       topBar(`${GAMES[game].title} Practice`, back),
@@ -215,13 +228,14 @@ export function practiceSetupScreen(ctx, { game }) {
         h("div", { class: "grid bots" }, botCards),
         positions,
         positionPicked ? h("p", { class: "fine pos-note" }, "In a practice position you always play White and move first.") : [
-          sectionLabel(game === "chess" ? "Choose your pieces" : "Choose your checkers"),
+          sectionLabel(game === "chess" ? "Choose your pieces" : game === "go" ? "Choose your stones" : "Choose your checkers"),
           h("div", { class: "chips" }, chips),
         ],
+        game === "go" ? [sectionLabel("Choose the board"), h("div", { class: "chips" }, sizeChips)] : null,
         kidButton({
-          text: `Play ${bot.displayName.split(" ")[0]}!`, emoji: game === "chess" ? "♟️" : "🔴", color: "green", wide: true,
+          text: `Play ${bot.displayName.split(" ")[0]}!`, emoji: game === "chess" ? "♟️" : game === "go" ? "⚫" : "🔴", color: "green", wide: true,
           onClick: () => navigate({
-            name: "match", game, botId: bot.id, positionId: positionPicked ? positionId : null,
+            name: "match", game, botId: bot.id, positionId: positionPicked ? positionId : null, goSetup: game === "go" ? { size } : null,
             playerFirst: positionPicked || color === "first" ? true : color === "second" ? false : Math.random() < 0.5,
           }),
         })));

@@ -79,7 +79,7 @@ export function lessonScreen(ctx, { lessonId }) {
         ? h("div", { class: "up-next" }, lessonIcon(next, "icon"), h("span", null, `Up next: ${next.title}`))
         : h("p", null, lesson.puzzles
           ? "You solved every puzzle! Try a Practice Match to use your sharp eyes."
-          : game === "go" ? "You finished every Go lesson! You know the basics of the game now."
+          : game === "go" ? (lesson.puzzles ? "You solved every Go puzzle! You read the board like a pro." : "You finished every Go lesson! You know the basics of the game now.")
             : "You finished every lesson! Try a Practice Match to use your new skills."),
       h("div", { class: "row" },
         kidButton({ text: lesson.puzzles ? "All puzzles" : "All lessons", emoji: lesson.puzzles ? "🧩" : "📚", color: "purple", small: true, onClick: () => back() }),

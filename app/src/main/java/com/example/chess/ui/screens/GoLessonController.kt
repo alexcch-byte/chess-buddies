@@ -16,6 +16,7 @@ import com.example.chess.go.GoGoal
 import com.example.chess.go.GoLesson
 import com.example.chess.go.GoLessonCatalog
 import com.example.chess.go.GoPosition
+import com.example.chess.go.GoPuzzleCatalog
 import com.example.chess.go.GoResult
 import com.example.chess.go.GoRules
 import com.example.chess.go.GoSolver
@@ -69,6 +70,9 @@ class GoLessonController(
 
     private var mistakes = 0
     private var usedHint = false
+
+    /** For a net: 0 while the first move is still to be found, 1 once White has answered. */
+    private var stage = 0
     private var job: Job? = null
 
     /** Changes whenever a challenge (re)starts, so late timers can be ignored. */
@@ -86,6 +90,7 @@ class GoLessonController(
         get() = when (challenge.goal) {
             is GoGoal.PlaceOn -> "⭐ ${challenge.points.size - starsLeft.size} of ${challenge.points.size} stars"
             is GoGoal.Mark -> "${challenge.label}: ${marked.size} of ${challenge.points.size}"
+            is GoGoal.CaptureInTwo -> if (stage == 1) "Now capture it!" else challenge.label
             else -> challenge.label
         }
 
@@ -118,7 +123,8 @@ class GoLessonController(
         } else {
             phase = LessonPhase.FINISHED
             mood = Mood.HAPPY
-            coachText = "You finished \"${lesson.title}\"! You're getting good at Go!"
+            coachText = if (lesson.puzzles) "You solved every puzzle in \"${lesson.title}\"! Sharp thinking!"
+            else "You finished \"${lesson.title}\"! You're getting good at Go!"
             sound.play(Effect.WIN)
         }
     }
@@ -129,6 +135,7 @@ class GoLessonController(
         index = i
         mistakes = 0
         usedHint = false
+        stage = 0
         resetBoard()
         val c = challenge
         position = c.position
@@ -153,11 +160,22 @@ class GoLessonController(
         val point = when (goal) {
             is GoGoal.PlaceOn -> starsLeft.minOrNull()
             is GoGoal.Mark -> (challenge.points - marked).minOrNull()
+            is GoGoal.CaptureInTwo -> netHint()
             else -> GoSolver.solveOneShot(challenge)
         } ?: return
         hint = point
         mood = Mood.NORMAL
         coachText = if (goal is GoGoal.Mark) "Look at the green circle. That's one of the points!" else "Look at the green circle. Place your stone there!"
+    }
+
+    /** The first of the net's first moves, or (once White has answered) a move that captures the stone. */
+    private fun netHint(): Int? {
+        if (stage == 0) return challenge.points.minOrNull()
+        for (i in 0 until position.pointCount) {
+            val r = position.play(i)
+            if (r.ok && r.position!![challenge.target] != Stone.WHITE) return i
+        }
+        return null
     }
 
     /** The child tapped a crossing. */
@@ -168,6 +186,7 @@ class GoLessonController(
         when (challenge.goal) {
             is GoGoal.PlaceOn -> placeOnStar(i)
             is GoGoal.Mark -> markPoint(i)
+            is GoGoal.CaptureInTwo -> netStep(i)
             else -> playMove(i)
         }
     }
@@ -232,16 +251,7 @@ class GoLessonController(
             return
         }
         if (!r.ok) {
-            // A move the rules don't allow: explain it, and let the child try again. It isn't counted as a mistake.
-            val my = token
-            sound.play(Effect.ILLEGAL)
-            mood = Mood.OOPS
-            wrongPoint = i
-            coachText = GoRules.explain(r.error!!)
-            job = scope.launch {
-                delay(900)
-                if (token == my && wrongPoint == i) wrongPoint = null
-            }
+            illegalTap(i, r.error!!)
             return
         }
         position = r.position!!.withToPlay(Stone.BLACK)
@@ -253,6 +263,69 @@ class GoLessonController(
             return
         }
         wrongAnswer(i, r)
+    }
+
+    /** A move the rules don't allow: explain it, and let the child try again. It isn't counted as a mistake. */
+    private fun illegalTap(i: Int, error: GoError) {
+        val my = token
+        sound.play(Effect.ILLEGAL)
+        mood = Mood.OOPS
+        wrongPoint = i
+        coachText = GoRules.explain(error)
+        job = scope.launch {
+            delay(900)
+            if (token == my && wrongPoint == i) wrongPoint = null
+        }
+    }
+
+    /** A net, in two steps: the first move has to trap the stone, then White runs, then the child captures it. */
+    private fun netStep(i: Int) {
+        val r = position.play(i)
+        if (!r.ok) {
+            illegalTap(i, r.error!!)
+            return
+        }
+        val my = token
+        position = r.position!!.withToPlay(Stone.BLACK)
+        lastMove = i
+        moves++
+        sound.play(if (r.captured.isNotEmpty()) Effect.CAPTURE else Effect.MOVE)
+        if (stage == 0 && i in challenge.points) {
+            stage = 1
+            phase = LessonPhase.BUSY
+            mood = Mood.NORMAL
+            coachText = "Good move! White has to answer…"
+            job = scope.launch {
+                delay(900)
+                if (token != my) return@launch
+                val reply = GoRules.netReply(position, challenge.target)
+                if (reply >= 0) {
+                    val w = position.withToPlay(Stone.WHITE).play(reply)
+                    position = w.position!!.withToPlay(Stone.BLACK)
+                    lastMove = reply
+                    sound.play(if (w.captured.isNotEmpty()) Effect.CAPTURE else Effect.MOVE)
+                }
+                delay(500)
+                if (token != my) return@launch
+                phase = LessonPhase.PLAYING
+                coachText = if (reply >= 0) "White tried to run. Now capture the stone!" else "White passed. Now capture the stone!"
+            }
+            return
+        }
+        if (stage == 1 && position[challenge.target] != Stone.WHITE) {
+            solved()
+            return
+        }
+        mistakes++
+        phase = LessonPhase.BUSY
+        mood = Mood.OOPS
+        coachText = if (stage == 0) (challenge.wrongText ?: "That doesn't trap the stone. Try again!") else "The stone got away. Let's try again from the start!"
+        wrongPoint = i
+        job = scope.launch {
+            sound.play(Effect.OOPS)
+            delay(1300)
+            if (token == my) retry()
+        }
     }
 
     private fun wrongAnswer(i: Int, result: GoResult) {
@@ -296,6 +369,7 @@ class GoLessonController(
     /** Back to the start of the current challenge, keeping the mistake count. */
     private fun retry() {
         resetBoard()
+        stage = 0
         val c = challenge
         position = c.position
         starsLeft = if (c.goal is GoGoal.PlaceOn) c.points else emptySet()
@@ -330,7 +404,8 @@ fun GoLessonScreen(
 ) {
     val scope = rememberCoroutineScope()
     val c = remember(lesson.id) { GoLessonController(lesson, scope, sound, progress) }
-    LessonScreen(c, progress, GoLessonCatalog.nextAfter(lesson.id), onNextLesson, onBack) { modifier ->
+    val next = if (lesson.puzzles) GoPuzzleCatalog.nextAfter(lesson.id) else GoLessonCatalog.nextAfter(lesson.id)
+    LessonScreen(c, progress, next, onNextLesson, onBack) { modifier ->
         GoBoard(
             position = c.position,
             onPoint = c::onPoint,

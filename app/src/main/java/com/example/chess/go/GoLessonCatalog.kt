@@ -334,7 +334,7 @@ object GoLessonCatalog {
                 "That leaves just one eye. Look for the point that splits the space into two separate eyes.",
             ),
             c(
-                listOf("XXOOO", ".XOOO", ".XOOO", ".XOOO", "XXOO."),
+                listOf("XXOOO", ".XOOO", ".XOOO", ".XOOO", "XXO.."),
                 "The same idea down the side. Make two eyes!",
                 GoGoal.TwoEyes("a1"),
                 "Make two eyes",
