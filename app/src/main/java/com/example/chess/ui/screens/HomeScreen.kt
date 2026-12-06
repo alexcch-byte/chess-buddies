@@ -105,18 +105,15 @@ fun HomeScreen(
                         onClick = { onPractice(game) },
                         avatar = { AnimalAvatar(Bot.FOX, Modifier.size(52.dp)) },
                     )
-                    // Two players on one screen isn't in Go yet.
-                    if (game != GameKind.GO) {
-                        MenuCard(
-                            emoji = "🧑‍🤝‍🧑",
-                            title = "Play a Friend",
-                            subtitle = "Two players, one screen",
-                            color = Kid.Orange,
-                            shade = Kid.OrangeDark,
-                            badge = null,
-                            onClick = { onFriend(game) },
-                        )
-                    }
+                    MenuCard(
+                        emoji = "🧑‍🤝‍🧑",
+                        title = "Play a Friend",
+                        subtitle = "Two players, one screen",
+                        color = Kid.Orange,
+                        shade = Kid.OrangeDark,
+                        badge = null,
+                        onClick = { onFriend(game) },
+                    )
                     MenuCard(
                         emoji = "📡",
                         title = "Play Nearby",

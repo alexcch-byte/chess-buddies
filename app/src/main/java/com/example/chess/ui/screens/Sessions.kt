@@ -55,6 +55,9 @@ interface MatchSession {
     /** Changes for every finished game, to restart the celebration. */
     val gameNumber: Int
 
+    /** Whether two players sharing the device get a Flip board button (a Go board looks the same from both sides). */
+    val canFlip: Boolean get() = true
+
     // Go has a pass button. Chess and checkers leave these alone.
     /** True for a game that can be passed (Go, when it isn't Capture Go). The button is shown if so. */
     val hasPass: Boolean get() = false

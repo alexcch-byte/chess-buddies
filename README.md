@@ -4,7 +4,7 @@ A chess, checkers and Go teaching game for kids, for Android tablets and phones.
 
 **[Download the APK](https://alexcch-byte.github.io/chess-buddies/)** to install it on an Android or Fire tablet without the Play Store.
 
-Sir Hops, a friendly knight, walks children through short interactive lessons and then coaches them through practice matches against five animal opponents. Pick **Chess**, **Checkers** or **Go** at the top of the home screen. Chess and checkers each have their own lessons, practice matches and two-player mode. Go has lessons, puzzles, practice matches against the five animals and Play Nearby (no two-players-on-one-screen mode yet).
+Sir Hops, a friendly knight, walks children through short interactive lessons and then coaches them through practice matches against five animal opponents. Pick **Chess**, **Checkers** or **Go** at the top of the home screen. Each game has its own lessons, practice matches, two-player mode and Play Nearby, and chess and Go have puzzles too.
 
 ## Features
 
@@ -14,7 +14,7 @@ Sir Hops, a friendly knight, walks children through short interactive lessons an
 - **Go practice matches** on a 5x5, 7x7 or 9x9 board: the two gentlest animals play Capture Go, the other three play a full game that is counted at the end (see [Go practice matches](#go-practice-matches)).
 - **66 chess puzzles** in eleven sets, from "find the checkmate" to forks, pins, skewers and saving your own pieces (see [Chess puzzles](#chess-puzzles)).
 - **Practice matches** against five computer opponents, from very gentle to quite strong (see [Opponents](#opponents)). Chess can also start from a **practice position**: eight set-up games such as winning with a Queen against a lone King, or playing on when you start a Rook ahead (see [Practice positions](#practice-positions)).
-- **Play a Friend:** two players share one screen, with a **Flip board** button.
+- **Play a Friend:** two players share one screen, with a **Flip board** button in chess and checkers. In Go the two players first pick the board (5x5, 7x7 or 9x9) and Capture Go or a full game, then take turns as Black and White (see [Go practice matches](#go-practice-matches)).
 - **Play Nearby:** two tablets, one game, over home Wi-Fi or Bluetooth, for chess, checkers and Go (see [Play Nearby](#play-nearby-two-tablets)). The browser version has it too, paired with an invite link (see [in the browser](#play-nearby-in-the-browser)).
 - **Coaching from Sir Hops:**
   - Explains in plain words why a move isn't allowed, for example "Knights move in an L shape" or "You have to jump when you can!".
@@ -49,7 +49,7 @@ Buttons during a match:
 - **Hint:** shows a suggested move as a green arrow.
 - **Undo:** takes back your last move, plus the computer's reply.
 - **New game:** starts again (after a confirmation).
-- **Flip board:** turns the board around. This button appears in two-player mode only.
+- **Flip board:** turns the board around. This button appears in chess and checkers two-player mode only (a Go board looks the same from both sides).
 
 After a risky move, the coach shows **Take it back** and **Keep my move**.
 
@@ -198,6 +198,7 @@ In a **full game** both players can pass; two passes in a row end it, and so doe
 
 - Sir Hops warns when a stone is in atari, cheers captures and, in a game against a computer opponent, offers to take back a move that left a stone in atari.
 - **Hint** (a green marker), **Undo**, **Pass** (full game only) and **New game** are on the board. A win is saved per opponent, like the chess and checkers wins.
+- **Play a Friend** (two players, one screen) plays the same game with Black and White taking turns, no animal and no Hint. Undo takes back one move at a time, the coach talks about the colours ("White's turn!", "Careful, Black! Your stones on a1 are in atari") and the result names the winner by colour. No wins are saved. The words live in `go/GoFriend.kt` and `controllers/match-go.js`, and the tests check they match.
 - `GoFast` (`go/GoFast.kt`, `go/go-fast.js`) is a quick mutable board for the playouts; `GoPosition` is the reference rules engine, and the tests replay move lists and random numbers between the Kotlin and JavaScript versions to prove both play and count the same.
 
 ## Chess puzzles

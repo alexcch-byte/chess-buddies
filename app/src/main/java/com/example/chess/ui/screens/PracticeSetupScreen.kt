@@ -250,7 +250,7 @@ private fun goModeLine(bot: Bot): String {
 }
 
 @Composable
-private fun SizeChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun SizeChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier
             .heightIn(min = 60.dp)

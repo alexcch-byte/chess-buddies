@@ -22,10 +22,22 @@ data class PracticeSetupKey(val game: String) : NavKey
 
 /**
  * [botId] null means two players sharing the device. [playerFirst] is White in chess, Red in checkers, Black in Go.
- * [positionId] is a chess practice position to start from, or null for the usual opening. [goSize] is the Go board.
+ * [positionId] is a chess practice position to start from, or null for the usual opening. [goSize] is the Go board, and
+ * [goKind] the Go board and rules two players chose themselves (like "go:5:capture:3"; it wins over [goSize]).
  */
 @Serializable
-data class MatchKey(val game: String, val botId: String?, val playerFirst: Boolean = true, val positionId: String? = null, val goSize: Int = 7) : NavKey
+data class MatchKey(
+    val game: String,
+    val botId: String?,
+    val playerFirst: Boolean = true,
+    val positionId: String? = null,
+    val goSize: Int = 7,
+    val goKind: String? = null,
+) : NavKey
+
+/** Two players sharing a Go board pick the board and the game first. */
+@Serializable
+data object GoFriendKey : NavKey
 
 @Serializable
 data object SettingsKey : NavKey

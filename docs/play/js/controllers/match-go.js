@@ -1,6 +1,7 @@
-// A Go game against one of the animals, or against a friend in another browser (when `nearby` is given). The child plays
-// Black (who moves first) or White. The two gentlest animals play Capture Go, where the first to capture enough stones
-// wins; the others play a full game that ends when both players pass and is then counted.
+// A Go game against one of the animals, against a friend in another browser (when `nearby` is given), or between two
+// players sharing the screen (when there is no bot and no `nearby`). The child plays Black (who moves first) or White.
+// The two gentlest animals play Capture Go, where the first to capture enough stones wins; the others play a full game
+// that ends when both players pass and is then counted. Two players on one screen pick the game themselves.
 // Port of ui/screens/GoMatchController.kt.
 import { BLACK, WHITE, other, pointName } from "../go/go.js";
 import { GoGame, PASS } from "../go/go-game.js";
@@ -40,6 +41,8 @@ export class GoMatchController extends Controller {
     super();
     this.bot = bot;
     this.nearby = nearby;
+    /** Two players taking turns on this screen. Black moves first. */
+    this.hotSeat = bot === null && nearby === null;
     this.link = null;
     /** What the friend's last move was, for the coach to mention: { pass, captured }. */
     this.friendMove = null;
@@ -188,13 +191,17 @@ export class GoMatchController extends Controller {
   get isHumanTurn() {
     if (this.outcome !== null || this.takeback !== null || this.thinking) return false;
     if (this.nearby) return this.link?.linkLive === true && !this.friendLeft && this.game.toPlay === this.humanColor;
+    if (this.hotSeat) return true;
     return this.game.toPlay === this.humanColor;
   }
   get canPass() { return !this.isCapture && this.isHumanTurn; }
   get canUndo() {
     if (this.nearby) return false;
+    if (this.hotSeat) return this.game.moves.length > 0;
     return this.game.moves.length > (this.playerBlack ? 0 : 1);
   }
+  /** "Black" or "White": how two players on one screen are told apart. */
+  sideName(color) { return color === BLACK ? "Black" : "White"; }
 
   /** Dead stones and who owns each point, once a full game has been counted. */
   get scoring() {
@@ -205,7 +212,8 @@ export class GoMatchController extends Controller {
   get result() {
     const o = this.outcome;
     if (!o) return null;
-    const won = o.blackWins !== null && o.blackWins === this.playerBlack;
+    // Two players on one screen: whoever wins, somebody has won, so the party is on.
+    const won = o.blackWins !== null && (this.hotSeat || o.blackWins === this.playerBlack);
     return {
       headline: this.#resultHeadline(o),
       explanation: this.#resultExplanation(o),
@@ -221,6 +229,10 @@ export class GoMatchController extends Controller {
       : "Surround empty space and capture stones. When nothing useful is left, tap Pass.";
     if (this.nearby) {
       this.coachText = `You're playing a friend! ${this.playerBlack ? "You're Black, so you go first." : "You're White, so your friend goes first."} ${rule}`;
+      return;
+    }
+    if (this.hotSeat) {
+      this.coachText = `Black moves first. ${rule} Take turns, and have fun!`;
       return;
     }
     const side = this.playerBlack ? "You're Black, so you go first." : `You're White, so ${this.botName} goes first.`;
@@ -266,10 +278,13 @@ export class GoMatchController extends Controller {
     this.hint = null;
     const next = this.game.play(i);
     if (!next) { this.#illegal(i); return; }
+    const mover = this.game.toPlay;
+    const takenBefore = this.#capturesBy(mover, this.game);
     this.#apply(next);
     this.link?.sendMove(wireOf(i));
     if (this.game.outcome) { this.#finish(); return; }
     if (this.nearby) { this.friendMove = null; this.#nearbyCoach(); this.emit(); return; }
+    if (this.hotSeat) { this.#hotSeatCoach(mover, this.#capturesBy(mover, this.game) - takenBefore, false); return; }
     if (this.progress.coachTips) {
       const warning = this.#blunderWarning();
       if (warning) {
@@ -291,10 +306,12 @@ export class GoMatchController extends Controller {
     this.hint = null;
     const next = this.game.pass();
     if (!next) return;
+    const mover = this.game.toPlay;
     this.game = next;
     this.sound.play("select");
     this.link?.sendMove(wireOf(PASS));
     if (this.game.outcome) { this.#finish(); return; }
+    if (this.hotSeat) { this.#hotSeatCoach(mover, 0, true); return; }
     this.mood = Mood.NORMAL;
     this.coachText = `You passed. If ${this.botName} passes too, the game ends and we count.`;
     if (this.nearby) this.friendMove = null;
@@ -365,10 +382,11 @@ export class GoMatchController extends Controller {
     this.hint = null;
     this.wrongPoint = null;
     let g = this.game.undo(1);
-    while (g.moves.length && g.toPlay !== this.humanColor) g = g.undo(1);
+    // Against an animal, go back to the player's own turn. Two players on one screen just take back one move.
+    while (!this.hotSeat && g.moves.length && g.toPlay !== this.humanColor) g = g.undo(1);
     this.game = g;
     this.mood = Mood.NORMAL;
-    this.coachText = "Move taken back. Try something new!";
+    this.coachText = this.hotSeat ? `Move taken back. ${this.sideName(g.toPlay)}, try something new!` : "Move taken back. Try something new!";
     if (this.game.toPlay !== this.humanColor) this.#scheduleBotMove();
     this.emit();
   }
@@ -454,7 +472,8 @@ export class GoMatchController extends Controller {
     if (o.blackWins === null) {
       this.mood = Mood.NORMAL;
       this.sound.play("success");
-    } else if (o.blackWins === this.playerBlack) {
+    } else if (this.hotSeat || o.blackWins === this.playerBlack) {
+      // Two players on one screen: somebody always wins, and no wins are counted against the animals.
       this.mood = Mood.HAPPY;
       if (this.bot) this.progress.recordWin("go", this.bot);
       this.sound.play("win");
@@ -469,13 +488,50 @@ export class GoMatchController extends Controller {
     if (!this.dead && this.gameNumber === my && this.outcome) { this.showResult = true; this.emit(); }
   }
 
+  /** What the coach says after a move when two players share the screen: who took what, and whose turn it is. */
+  #hotSeatCoach(mover, taken, passed) {
+    const side = this.sideName(this.game.toPlay), prev = this.sideName(mover);
+    const pos = this.position, tips = this.progress.coachTips;
+    const mine = pos.stonesInAtari(this.game.toPlay), theirs = pos.stonesInAtari(mover);
+    this.mood = Mood.NORMAL;
+    if (passed) {
+      this.coachText = `${prev} passed. ${side}, if you pass too, the game ends and we count the points.`;
+    } else if (taken > 0) {
+      this.mood = Mood.OOPS;
+      this.coachText = `${prev} captured ${stones(taken)}! ${side}'s turn.`;
+    } else if (tips && mine.length) {
+      this.mood = Mood.OOPS;
+      this.coachText = `Careful, ${side}! Your stones on ${pointName(this.size, mine[0])} are in atari. Save them, or they will be captured!`;
+    } else if (tips && theirs.length) {
+      this.mood = Mood.HAPPY;
+      this.coachText = `✨ ${prev}'s stones on ${pointName(this.size, theirs[0])} are in atari. ${side}, can you capture them?`;
+    } else {
+      this.coachText = `${side}'s turn!`;
+    }
+    this.emit();
+  }
+
   #resultHeadline(o) {
     if (o.blackWins === null) return "It's a draw!";
+    if (this.hotSeat) return `${o.blackWins ? "Black" : "White"} wins!`;
     if (o.blackWins === this.playerBlack) return "You won!";
     return this.nearby ? "Your friend won this time." : `${this.botName} won this time.`;
   }
 
+  #hotSeatExplanation(o) {
+    if (o.reason === "stuck") return "Nobody could play any more, so nobody wins.";
+    const winner = o.blackWins ? "Black" : "White";
+    if (o.reason === "captures") {
+      return `${winner} was the first to capture ${this.target === 1 ? "a stone" : stones(this.target)}. Well done!`;
+    }
+    const white = `${points(o.white)} plus ${points(o.komi)} for going second`;
+    const lines = [`Black had ${points(o.black)} points. White had ${points(o.white + o.komi)} (${white}).`, `${winner} wins by ${points(o.margin)}!`];
+    if (o.dead.length) lines.push("Stones that couldn't live are faded, and were taken off before counting.");
+    return lines.join(" ");
+  }
+
   #resultExplanation(o) {
+    if (this.hotSeat) return this.#hotSeatExplanation(o);
     const won = o.blackWins !== null && o.blackWins === this.playerBlack;
     const other = this.botName;
     if (o.reason === "stuck") return "Nobody could play any more, so nobody wins.";

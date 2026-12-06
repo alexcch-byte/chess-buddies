@@ -180,7 +180,7 @@ fun GoMatchScreen(
     val c = remember(bot, playerBlack, setup, nearby) { GoMatchController(bot, playerBlack, setup, scope, sound, progress, nearby) }
     MatchScreen(
         session = c,
-        title = if (nearby != null) "Go Nearby" else "Go Practice",
+        title = if (nearby != null) "Go Nearby" else if (bot == null) "Go with a Friend" else "Go Practice",
         onBack = onBack,
         board = { modifier ->
             val scoring = c.scoring
@@ -477,7 +477,7 @@ private fun Controls(s: MatchSession, onNewGame: () -> Unit) {
         if (s.hasPass) KidButton("Pass", s::pass, emoji = "✋", color = Kid.Green, shade = Kid.GreenDark, small = true, enabled = s.canPass)
         // A move can't be taken back on a friend's tablet, and each tablet already faces its own player.
         if (!nearby) KidButton("Undo", s::undo, emoji = "↩️", color = Kid.Blue, shade = Color(0xFF0767B3), small = true, enabled = s.canUndo)
-        if (s.bot == null && !nearby) {
+        if (s.bot == null && !nearby && s.canFlip) {
             KidButton("Flip board", { s.flipped = !s.flipped }, emoji = "🔃", color = Kid.Green, shade = Kid.GreenDark, small = true)
         }
         KidButton(if (nearby) "Play again" else "New game", onNewGame, emoji = "✨", color = Kid.Purple, shade = Kid.PurpleDark, small = true)

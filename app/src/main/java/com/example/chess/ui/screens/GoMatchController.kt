@@ -13,12 +13,14 @@ import com.example.chess.go.GO_PASS
 import com.example.chess.go.GoBots
 import com.example.chess.go.GoEndReason
 import com.example.chess.go.GoError
+import com.example.chess.go.GoFriend
 import com.example.chess.go.GoGame
 import com.example.chess.go.GoMode
 import com.example.chess.go.GoOptions
 import com.example.chess.go.GoOutcome
 import com.example.chess.go.GoPosition
 import com.example.chess.go.GoRules
+import com.example.chess.go.GoSay
 import com.example.chess.go.GoSetup
 import com.example.chess.go.Stone
 import com.example.chess.net.NearbySession
@@ -31,9 +33,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * A Go game against one of the animals, or against a friend on another tablet when [nearby] is set. The player has Black
- * (who moves first) or White. The two gentlest animals play Capture Go, where the first to capture enough stones wins; the
- * others play a full game that ends when both players pass and is then counted. A port of match-go.js.
+ * A Go game against one of the animals, against a friend on another tablet when [nearby] is set, or between two players
+ * sharing the screen when there is neither (see [hotSeat]). The player has Black (who moves first) or White. The two
+ * gentlest animals play Capture Go, where the first to capture enough stones wins; the others play a full game that ends
+ * when both players pass and is then counted. Two players on one screen pick the game themselves. A port of match-go.js.
  */
 class GoMatchController(
     override val bot: Bot?,
@@ -77,6 +80,12 @@ class GoMatchController(
     private var hintJob: Job? = null
     private var botMovesSinceTip = 0
 
+    /** Two players taking turns on this screen. Black moves first. */
+    val hotSeat: Boolean = bot == null && nearby == null
+
+    /** Go stones are round, so turning the board round for the player across the table would change nothing. */
+    override val canFlip: Boolean get() = false
+
     val size: Int get() = options.size
     val position: GoPosition get() = game.position
     val isCapture: Boolean get() = options.mode == GoMode.CAPTURE
@@ -94,11 +103,18 @@ class GoMatchController(
 
     override val isHumanTurn: Boolean
         get() = outcome == null && takeback == null && !thinking &&
-            if (nearby != null) link?.linkLive == true && !friendLeft && game.toPlay == humanColor
-            else game.toPlay == humanColor
+            when {
+                nearby != null -> link?.linkLive == true && !friendLeft && game.toPlay == humanColor
+                hotSeat -> true
+                else -> game.toPlay == humanColor
+            }
 
     override val canUndo: Boolean
-        get() = if (nearby != null) false else game.moves.size > (if (playerBlack) 0 else 1)
+        get() = when {
+            nearby != null -> false
+            hotSeat -> game.moves.isNotEmpty()
+            else -> game.moves.size > (if (playerBlack) 0 else 1)
+        }
 
     override val hasPass: Boolean get() = !isCapture
     override val canPass: Boolean get() = !isCapture && isHumanTurn
@@ -112,7 +128,8 @@ class GoMatchController(
 
     override val result: MatchResult?
         get() = outcome?.let { o ->
-            val won = o.blackWins != null && o.blackWins == playerBlack
+            // Two players on one screen: whoever wins, somebody has won, so the party is on.
+            val won = o.blackWins != null && (hotSeat || o.blackWins == playerBlack)
             MatchResult(
                 headline = resultHeadline(o),
                 explanation = resultExplanation(o),
@@ -218,6 +235,7 @@ class GoMatchController(
         val rule = if (isCapture) "The first to capture ${if (target == 1) "a stone" else stones(target)} wins."
         else "Surround empty space and capture stones. When nothing useful is left, tap Pass."
         coachText = when {
+            hotSeat -> GoFriend.greeting(options)
             nearby != null -> "You're playing a friend! ${if (playerBlack) "You're Black, so you go first." else "You're White, so your friend goes first."} $rule"
             isCapture -> "$botName wants to play Capture Go! $rule ${side()}"
             else -> "$botName wants to play Go! $rule ${side()}"
@@ -266,10 +284,13 @@ class GoMatchController(
             illegal(i)
             return
         }
+        val mover = game.toPlay
+        val takenBefore = game.capturedBy(mover)
         apply(next)
         link?.sendMove(wireOf(i))
         when {
             game.outcome != null -> finish()
+            hotSeat -> hotSeatCoach(mover, game.capturedBy(mover) - takenBefore, passed = false)
             nearby != null -> {
                 friendPassed = false
                 friendCaptured = 0
@@ -295,11 +316,16 @@ class GoMatchController(
         hintJob?.cancel()
         hint = null
         val next = game.pass() ?: return
+        val mover = game.toPlay
         game = next
         sound.play(Effect.SELECT)
         link?.sendMove(wireOf(GO_PASS))
         if (game.outcome != null) {
             finish()
+            return
+        }
+        if (hotSeat) {
+            hotSeatCoach(mover, 0, passed = true)
             return
         }
         mood = Mood.NORMAL
@@ -368,10 +394,11 @@ class GoMatchController(
         hint = null
         wrongPoint = null
         var g = game.undo(1)
-        while (g.moves.isNotEmpty() && g.toPlay != humanColor) g = g.undo(1)
+        // Against an animal, go back to the player's own turn. Two players on one screen just take back one move.
+        while (!hotSeat && g.moves.isNotEmpty() && g.toPlay != humanColor) g = g.undo(1)
         game = g
         mood = Mood.NORMAL
-        coachText = "Move taken back. Try something new!"
+        coachText = if (hotSeat) "Move taken back. ${GoFriend.sideName(g.toPlay)}, try something new!" else "Move taken back. Try something new!"
         if (game.toPlay != humanColor) scheduleBotMove()
     }
 
@@ -454,6 +481,17 @@ class GoMatchController(
         }
     }
 
+    /** What the coach says when two players share the screen: who took what, and whose turn it is. */
+    private fun hotSeatCoach(mover: Int, taken: Int, passed: Boolean) {
+        val say = GoFriend.coach(game, mover, taken, passed, progress.coachTips)
+        mood = when (say.feel) {
+            GoSay.Feel.NORMAL -> Mood.NORMAL
+            GoSay.Feel.WARNING -> Mood.OOPS
+            GoSay.Feel.CHEER -> Mood.HAPPY
+        }
+        coachText = say.text
+    }
+
     /** What the coach says in a game on two tablets, after either player's move. */
     private fun nearbyCoach() {
         val mine = game.toPlay == humanColor
@@ -486,7 +524,8 @@ class GoMatchController(
                 mood = Mood.NORMAL
                 sound.play(Effect.SUCCESS)
             }
-            o.blackWins == playerBlack -> {
+            hotSeat || o.blackWins == playerBlack -> {
+                // Two players on one screen: somebody always wins, and no wins are counted against the animals.
                 mood = Mood.HAPPY
                 if (b != null) progress.recordWin(GameKind.GO, b)
                 sound.play(Effect.WIN)
@@ -505,6 +544,7 @@ class GoMatchController(
     }
 
     private fun resultHeadline(o: GoOutcome): String = when {
+        hotSeat -> GoFriend.headline(o)
         o.blackWins == null -> "It's a draw!"
         o.blackWins == playerBlack -> "You won!"
         nearby != null -> "Your friend won this time."
@@ -514,6 +554,7 @@ class GoMatchController(
     private fun points(n: Double): String = if (n == Math.floor(n)) n.toInt().toString() else "%.1f".format(java.util.Locale.US, n)
 
     private fun resultExplanation(o: GoOutcome): String {
+        if (hotSeat) return GoFriend.explanation(o, target)
         val won = o.blackWins != null && o.blackWins == playerBlack
         return when (o.reason) {
             GoEndReason.STUCK -> "Nobody could play any more, so nobody wins."

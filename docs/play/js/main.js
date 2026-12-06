@@ -6,7 +6,7 @@ import { ProgressStore } from "./progress.js";
 import { SoundFx } from "./sound.js";
 import { Narrator } from "./narrator.js";
 import { AiClient } from "./ai-client.js";
-import { homeScreen, lessonMapScreen, practiceSetupScreen, settingsScreen } from "./screens/home.js";
+import { homeScreen, lessonMapScreen, practiceSetupScreen, goFriendSetupScreen, settingsScreen } from "./screens/home.js";
 import { lessonScreen } from "./screens/lesson.js";
 import { matchScreen } from "./screens/match.js";
 import { goMatchScreen } from "./screens/match-go.js";
@@ -26,6 +26,7 @@ const FACTORIES = {
   lessons: lessonMapScreen,
   lesson: lessonScreen,
   practice: practiceSetupScreen,
+  "go-friend": goFriendSetupScreen,
   match: (ctx, route) => (route.game === "go" ? goMatchScreen(ctx, route) : matchScreen(ctx, route)),
   nearby: nearbyScreen,
   settings: settingsScreen,

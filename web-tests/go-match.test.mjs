@@ -323,3 +323,121 @@ test("every animal finishes a whole game on a small board without anything illeg
     assert.ok(o.reason === "captures" || o.reason === "score" || o.reason === "stuck");
   }
 });
+
+// ---------- two players on one screen ----------
+
+const twoPlayers = (setup = { size: 5, mode: "full" }, tips = false) => {
+  const ctx = stub(tips);
+  return { ctx, c: new GoMatchController(null, true, setup, ctx) };
+};
+
+test("two players share the screen: Black first, then they take turns, with no animal thinking", () => {
+  const { c } = twoPlayers();
+  assert.equal(c.hotSeat, true);
+  assert.equal(c.thinking, false);
+  assert.match(c.coachText, /Black moves first/);
+  assert.equal(c.isHumanTurn, true);
+  c.onPoint(at(5, "c3"));
+  assert.equal(c.game.moves.length, 1);
+  assert.equal(c.thinking, false, "no animal replies");
+  assert.equal(c.isHumanTurn, true, "it's White's turn, on the same screen");
+  assert.equal(c.coachText, "White's turn!");
+  c.onPoint(at(5, "b2"));
+  assert.equal(c.position.get(at(5, "b2")), WHITE, "the second stone is White's");
+  assert.equal(c.coachText, "Black's turn!");
+  assert.equal(c.sideName(BLACK), "Black");
+  assert.equal(c.sideName(WHITE), "White");
+  c.destroy();
+});
+
+test("two players: Capture Go ends with the colour that captured first, and nothing is counted against an animal", () => {
+  const { ctx, c } = twoPlayers({ size: 5, mode: "capture", target: 1 });
+  assert.match(c.coachText, /first to capture a stone wins/);
+  assert.equal(c.canPass, false);
+  // White's c3 is surrounded; Black's last stone takes it
+  for (const n of ["c2", "c3", "b3", "a1", "d3", "e1"]) c.onPoint(at(5, n));
+  assert.equal(c.outcome, null);
+  c.onPoint(at(5, "c4"));
+  assert.equal(c.outcome.reason, "captures");
+  assert.equal(c.result.headline, "Black wins!");
+  assert.equal(c.result.celebrate, true);
+  assert.match(c.result.explanation, /^Black was the first to capture a stone/);
+  assert.deepEqual(ctx.wins, []);
+  assert.equal(c.isHumanTurn, false);
+  c.destroy();
+});
+
+test("two players: White can win too, and that is celebrated just the same", () => {
+  const { c } = twoPlayers({ size: 5, mode: "capture", target: 1 });
+  // Black plays into a pocket that White closes: b1 / a2 / a1 is captured by White's a2... (a1 black, b1 white, a2 white)
+  for (const n of ["a1", "b1", "e5", "a2"]) c.onPoint(at(5, n));
+  assert.equal(c.outcome.reason, "captures");
+  assert.equal(c.outcome.blackWins, false);
+  assert.equal(c.result.headline, "White wins!");
+  assert.equal(c.result.celebrate, true);
+  assert.match(c.result.explanation, /^White was the first to capture a stone/);
+  c.destroy();
+});
+
+test("two players: a full game ends when both pass, and the count names Black and White", () => {
+  const { ctx, c } = twoPlayers({ size: 5, mode: "full" }, true);
+  assert.equal(c.canPass, true);
+  for (const n of ["c2", "c3", "b3", "a1", "d3", "e1", "c4"]) c.onPoint(at(5, n)); // Black takes c3
+  assert.match(c.coachText, /captured 1 stone/);
+  c.pass(); // White passes
+  assert.match(c.coachText, /^White passed\. Black, if you pass too/);
+  assert.equal(c.passedLast(WHITE), true);
+  assert.equal(c.canPass, true);
+  c.pass(); // Black passes
+  assert.equal(c.outcome.reason, "score");
+  assert.equal(c.outcome.blackWins, true);
+  assert.equal(c.result.headline, "Black wins!");
+  assert.match(c.result.explanation, /^Black had \d+(\.5)? points\. White had \d+(\.5)? \(\d+ plus 0\.5 for going second\)\. Black wins by \d+(\.5)?!/);
+  assert.match(c.result.explanation, /faded/);
+  assert.deepEqual(ctx.wins, []);
+  c.destroy();
+});
+
+test("two players: undo takes back one move at a time, even after the game is counted", () => {
+  const { c } = twoPlayers();
+  assert.equal(c.canUndo, false);
+  c.onPoint(at(5, "c3"));
+  c.onPoint(at(5, "b2"));
+  assert.equal(c.canUndo, true);
+  c.undo();
+  assert.equal(c.game.moves.length, 1, "only White's move is taken back");
+  assert.match(c.coachText, /^Move taken back\. White, try something new/);
+  c.onPoint(at(5, "d4"));
+  assert.equal(c.position.get(at(5, "d4")), WHITE);
+  c.pass(); // Black passes
+  c.pass(); // White passes
+  assert.ok(c.outcome);
+  c.undo();
+  assert.equal(c.outcome, null, "the game goes on");
+  assert.equal(c.game.moves.length, 3);
+  c.newGame();
+  assert.equal(c.game.moves.length, 0);
+  assert.match(c.coachText, /Black moves first/);
+  c.destroy();
+});
+
+test("two players: the coach points out stones in atari, and the side to move is warned about its own", () => {
+  const { c } = twoPlayers({ size: 5, mode: "full" }, true);
+  for (const n of ["c3", "b1"]) c.onPoint(at(5, n));
+  c.onPoint(at(5, "a1")); // Black's a1 has one liberty (a2), because White stands on b1
+  assert.equal(c.takeback, null, "no takeback offer: it isn't against an animal");
+  assert.match(c.coachText, /^✨ Black's stones on a1 are in atari\. White, can you capture them\?/);
+  c.onPoint(at(5, "e5")); // White ignores it
+  assert.match(c.coachText, /^Careful, Black! Your stones on a1 are in atari/);
+  c.destroy();
+});
+
+test("an illegal tap in a game on one screen is explained, and the turn stays", () => {
+  const { c } = twoPlayers();
+  c.onPoint(at(5, "c3"));
+  c.onPoint(at(5, "c3"));
+  assert.match(c.coachText, /already a stone/);
+  assert.equal(c.game.moves.length, 1);
+  assert.equal(c.isHumanTurn, true);
+  c.destroy();
+});

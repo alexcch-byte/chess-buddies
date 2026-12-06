@@ -10,9 +10,10 @@ import { GoMatchController } from "../controllers/match-go.js";
 
 /** Name, avatar and captures for one side. The top strip is the opponent, the bottom one is you. */
 function playerStrip(c, color) {
-  const mine = color === c.humanColor;
+  // Two players on one screen: both strips are "mine", and are told apart by their colour.
+  const mine = c.hotSeat || color === c.humanColor;
   const isBot = c.bot !== null && !mine;
-  const name = isBot ? c.bot.displayName : c.nearby ? (mine ? "You" : "Your friend") : "You";
+  const name = isBot ? c.bot.displayName : c.hotSeat ? c.sideName(color) : c.nearby ? (mine ? "You" : "Your friend") : "You";
   const toMove = c.outcome === null && c.game.toPlay === color;
   const icon = isBot ? animalAvatar(c.bot, { thinking: c.thinking, cls: "avatar strip-img" }) : stoneIcon(color, "icon strip-img");
   let sub;
@@ -36,7 +37,7 @@ export function goMatchScreen(ctx, { botId, playerFirst, nearby = null, goSetup 
   const setup = goSetup ?? { size: 7 };
   const c = new GoMatchController(bot, playerFirst, setup, ctx, nearby);
   const isNearby = nearby !== null;
-  const title = isNearby ? "Go Nearby" : "Go Practice";
+  const title = isNearby ? "Go Nearby" : bot === null ? "Go with a Friend" : "Go Practice";
   // In a game on two browsers, leaving ends the game for the friend too, so ask first.
   const leave = isNearby
     ? () => confirmDialog({ title: "Leave this game?", message: "Your friend will be told that you left.", confirmText: "Leave", dismissText: "Stay", onConfirm: back })
@@ -117,7 +118,8 @@ export function goMatchScreen(ctx, { botId, playerFirst, nearby = null, goSetup 
     });
 
     if (wide !== null) {
-      const top = playerStrip(c, c.botColor), bottom = playerStrip(c, c.humanColor);
+      // Two players on one screen: White across the board, Black nearest (Black moves first).
+      const top = playerStrip(c, c.hotSeat ? WHITE : c.botColor), bottom = playerStrip(c, c.hotSeat ? BLACK : c.humanColor);
       const boardHolder = h("div", { class: "board-holder" }, board.el);
       if (wide) {
         area.replaceChildren(boardHolder, h("div", { class: "side" }, top, coach.el, friendNotes(), takebackButtons(), controls(), bottom));

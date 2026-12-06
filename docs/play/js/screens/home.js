@@ -75,10 +75,10 @@ export function homeScreen(ctx) {
         avatar: animalAvatar(BOTS[2]),
         onClick: () => navigate({ name: "practice", game }),
       }),
-      // Two players on one screen isn't in Go yet.
-      game === "go" ? null : menuCard({
+      menuCard({
         emoji: "🧑‍🤝‍🧑", title: "Play a Friend", color: "orange", subtitle: "Two players, one screen", badgeText: null,
-        onClick: () => navigate({ name: "match", game, botId: null, playerFirst: true }),
+        // In Go the two players first pick the board and the kind of game.
+        onClick: () => navigate(game === "go" ? { name: "go-friend" } : { name: "match", game, botId: null, playerFirst: true }),
       }),
       menuCard({
         emoji: "📡", title: "Play Nearby", color: "blue", subtitle: "A friend on another device", badgeText: null,
@@ -238,6 +238,40 @@ export function practiceSetupScreen(ctx, { game }) {
             name: "match", game, botId: bot.id, positionId: positionPicked ? positionId : null, goSetup: game === "go" ? { size } : null,
             playerFirst: positionPicked || color === "first" ? true : color === "second" ? false : Math.random() < 0.5,
           }),
+        })));
+  };
+  render();
+  return { el: root, destroy() {} };
+}
+
+// ---------- Go with a friend: pick the board and the game ----------
+
+/** The two choices a Go game needs when there is no animal to decide: the board, and Capture Go or a full game. */
+export function goFriendSetupScreen(ctx) {
+  const { navigate, back } = ctx;
+  const root = h("div", { class: "screen" });
+  let size = 7;
+  let mode = "full";
+  const chip = (label, selected, onClick) => h("button", {
+    class: `chip${selected ? " selected" : ""}`, type: "button", role: "radio", "aria-checked": String(selected), onclick: onClick,
+  }, h("span", null, label));
+  const render = () => {
+    root.replaceChildren(
+      topBar("Go with a Friend", back),
+      h("div", { class: "scroll pad narrow-col" },
+        h("p", { class: "fine pos-note" }, "Two players, one screen. Black goes first, then you take turns."),
+        sectionLabel("Choose the board"),
+        h("div", { class: "chips" }, [[5, "Tiny 5×5"], [7, "Small 7×7"], [9, "Big 9×9"]].map(([n, label]) => chip(label, size === n, () => { size = n; render(); }))),
+        sectionLabel("How to play"),
+        h("div", { class: "chips" },
+          chip("Capture Go", mode === "capture", () => { mode = "capture"; render(); }),
+          chip("Full game", mode === "full", () => { mode = "full"; render(); })),
+        h("p", { class: "fine pos-note" }, mode === "capture"
+          ? "The first to capture 3 stones wins. Easy to learn!"
+          : "Surround space and capture stones. Pass when nothing is left, and the points are counted."),
+        kidButton({
+          text: "Start playing!", emoji: "⚫", color: "green", wide: true,
+          onClick: () => navigate({ name: "match", game: "go", botId: null, playerFirst: true, goSetup: { size, mode, target: 3 } }),
         })));
   };
   render();

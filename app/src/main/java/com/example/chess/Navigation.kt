@@ -28,6 +28,7 @@ import com.example.chess.ui.screens.CheckersLessonScreen
 import com.example.chess.ui.screens.CheckersMatchScreen
 import com.example.chess.ui.screens.ChessLessonScreen
 import com.example.chess.ui.screens.ChessMatchScreen
+import com.example.chess.ui.screens.GoFriendSetupScreen
 import com.example.chess.ui.screens.GoLessonScreen
 import com.example.chess.ui.screens.GoMatchScreen
 import com.example.chess.ui.screens.HomeScreen
@@ -77,7 +78,8 @@ fun MainNavigation() {
                     onLearn = { backStack.add(LessonMapKey(it.id)) },
                     onPuzzles = { backStack.add(PuzzleMapKey(it.id)) },
                     onPractice = { backStack.add(PracticeSetupKey(it.id)) },
-                    onFriend = { backStack.add(MatchKey(it.id, botId = null)) },
+                    // In Go the two players first pick the board and the kind of game.
+                    onFriend = { backStack.add(if (it == GameKind.GO) GoFriendKey else MatchKey(it.id, botId = null)) },
                     onNearby = { backStack.add(NearbyKey(it.id)) },
                     onSettings = { backStack.add(SettingsKey) },
                 )
@@ -153,11 +155,16 @@ fun MainNavigation() {
                         practice = PracticePositions.byId(key.positionId),
                     )
                     GameKind.CHECKERS -> CheckersMatchScreen(bot, key.playerFirst, progress, sound, onBack = navigateBack)
-                    // Two players on one screen isn't in Go yet, so a Go match always has an animal.
-                    GameKind.GO ->
-                        if (bot == null) LaunchedEffect(Unit) { navigateBack() }
-                        else GoMatchScreen(bot, key.playerFirst, GoSetup(key.goSize), progress, sound, onBack = navigateBack)
+                    // With no animal, the two players chose the board and the game themselves.
+                    GameKind.GO -> GoMatchScreen(bot, key.playerFirst, GoSetup.parse(key.goKind) ?: GoSetup(key.goSize), progress, sound, onBack = navigateBack)
                 }
+            }
+
+            entry<GoFriendKey> {
+                GoFriendSetupScreen(
+                    onStart = { setup -> backStack.add(MatchKey(GameKind.GO.id, botId = null, goKind = setup.toKind())) },
+                    onBack = navigateBack,
+                )
             }
 
             entry<NearbyKey> { key ->
