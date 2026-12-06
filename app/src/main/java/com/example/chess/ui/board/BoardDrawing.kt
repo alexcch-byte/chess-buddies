@@ -193,8 +193,11 @@ internal fun DrawScope.drawCoordinates(textMeasurer: TextMeasurer, theme: BoardT
 }
 
 internal fun DrawScope.drawStar(sq: Int, cell: Float, flipped: Boolean, scaleBy: Float) {
-    val c = squareCenter(sq, cell, flipped)
-    val r = cell * 0.36f
+    drawStarAt(squareCenter(sq, cell, flipped), cell * 0.36f, scaleBy)
+}
+
+/** The gold lesson star, centred on [c] with a radius of [r] (times [scaleBy], for pulsing). */
+internal fun DrawScope.drawStarAt(c: Offset, r: Float, scaleBy: Float) {
     withTransform({
         translate(c.x, c.y)
         scale(r * scaleBy, r * scaleBy, pivot = Offset.Zero)

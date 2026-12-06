@@ -1,7 +1,7 @@
 // Home, lesson map, practice setup and settings screens. Ports of HomeScreen.kt, LessonMapScreen.kt,
 // PracticeSetupScreen.kt and SettingsScreen.kt.
 import { h } from "../ui/dom.js";
-import { pieceIcon, checkerIcon, animalAvatar, sirHops, lessonIcon } from "../ui/art.js";
+import { pieceIcon, checkerIcon, stoneIcon, animalAvatar, sirHops, lessonIcon } from "../ui/art.js";
 import { kidButton, roundIconButton, topBar, card, countPill, sectionLabel, badge, confirmDialog } from "../ui/components.js";
 import { THEMES } from "../ui/board.js";
 import { BOTS, botById } from "../chess/ai.js";
@@ -21,12 +21,13 @@ function menuCard({ emoji, title, subtitle, color, badgeText, onClick, avatar })
 
 function gameSwitcher(game, onPick) {
   return h("div", { class: "switcher", role: "tablist" },
-    ["chess", "checkers"].map((g) => {
+    ["chess", "checkers", "go"].map((g) => {
       const selected = g === game;
       return h("button", {
         class: `switch-tab${selected ? " selected" : ""}`, type: "button", role: "tab", "aria-selected": String(selected),
         onclick: () => onPick(g),
-      }, g === "chess" ? pieceIcon(selected ? KNIGHT : -KNIGHT, "icon tab-icon") : checkerIcon(Checker.RED_KING, "icon tab-icon"),
+      }, g === "chess" ? pieceIcon(selected ? KNIGHT : -KNIGHT, "icon tab-icon")
+        : g === "checkers" ? checkerIcon(Checker.RED_KING, "icon tab-icon") : stoneIcon(selected ? 2 : 1, "icon tab-icon"),
       h("span", null, GAMES[g].title));
     }));
 }
@@ -34,11 +35,13 @@ function gameSwitcher(game, onPick) {
 function hero(game) {
   const art = game === "chess"
     ? [animalAvatar(BOTS[0], { cls: "avatar hero-side left" }), sirHops({ happy: true, cls: "avatar hero-main" }), animalAvatar(BOTS[1], { cls: "avatar hero-side right" })]
-    : [animalAvatar(BOTS[2], { cls: "avatar hero-side left" }), checkerIcon(Checker.RED_KING, "icon hero-main checker"), animalAvatar(BOTS[0], { cls: "avatar hero-side right" })];
+    : game === "go"
+      ? [stoneIcon(1, "icon hero-side left"), sirHops({ happy: true, cls: "avatar hero-main" }), stoneIcon(2, "icon hero-side right")]
+      : [animalAvatar(BOTS[2], { cls: "avatar hero-side left" }), checkerIcon(Checker.RED_KING, "icon hero-main checker"), animalAvatar(BOTS[0], { cls: "avatar hero-side right" })];
   return h("div", { class: "hero" },
     h("div", { class: "hero-art" }, h("div", { class: "hero-glow" }), h("div", { class: "hero-row" }, art)),
     h("h2", { class: "hero-title" }, "Chess Buddies"),
-    h("p", { class: "hero-sub" }, "Hi, I'm Sir Hops! Let's learn chess and checkers together."));
+    h("p", { class: "hero-sub" }, "Hi, I'm Sir Hops! Let's learn chess, checkers and Go together."));
 }
 
 export function homeScreen(ctx) {
@@ -58,6 +61,8 @@ export function homeScreen(ctx) {
         avatar: sirHops({ happy: true, cls: "avatar" }),
         onClick: () => navigate({ name: "lessons", game }),
       }),
+      // Go is a teaching module for now: lessons only, no matches yet.
+      ...(game === "go" ? [] : [
       game === "chess" ? menuCard({
         emoji: "🧩", title: "Chess Puzzles", color: "red",
         subtitle: nextPuzzle ? `Next up: ${nextPuzzle.title}` : "All puzzles solved. Wow!",
@@ -78,7 +83,8 @@ export function homeScreen(ctx) {
       menuCard({
         emoji: "📡", title: "Play Nearby", color: "blue", subtitle: "A friend on another device", badgeText: null,
         onClick: () => navigate({ name: "nearby", game }),
-      }),
+      })
+      ]),
       // The download page sits one level up from the web version.
       h("a", { class: "get-app", href: "../" }, h("span", { "aria-hidden": "true" }, "📲"), h("span", null, "Get the Android app")));
     root.replaceChildren(

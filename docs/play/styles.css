@@ -110,6 +110,11 @@ svg { display: block; }
 .switch-tab { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; background: transparent; border-radius: 50px; padding: 8px; font: 800 22px/1.2 inherit; color: var(--ink); cursor: pointer; }
 .switch-tab.selected { background: var(--purple); color: #fff; }
 .tab-icon { width: 34px; height: 34px; }
+/* Three games side by side: on a narrow phone the picture goes above the name so neither wraps. */
+@media (max-width: 480px) {
+  .switch-tab { flex-direction: column; gap: 2px; font-size: 18px; border-radius: 22px; padding: 6px 4px; }
+  .switcher { border-radius: 28px; }
+}
 .menu-card { --c: var(--purple); --s: var(--purple-d); display: flex; align-items: center; gap: 16px; width: 100%; text-align: left; border: 0; cursor: pointer; color: #fff; font: inherit; background: var(--c); border-radius: 26px; padding: 16px 20px; margin-bottom: 6px; box-shadow: 0 6px 0 var(--s), 0 8px 14px rgba(0, 0, 0, 0.14); transition: transform 0.06s, box-shadow 0.06s; }
 .menu-card:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--s); }
 .menu-card.green { --c: var(--green); --s: var(--green-d); }

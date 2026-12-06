@@ -1,6 +1,7 @@
 package com.example.chess.data
 
 import com.example.chess.checkers.CheckersLessonCatalog
+import com.example.chess.go.GoLessonCatalog
 import com.example.chess.lessons.LessonCatalog
 import com.example.chess.lessons.LessonInfo
 import com.example.chess.lessons.LessonUnit
@@ -9,12 +10,14 @@ import com.example.chess.lessons.LessonUnit
 enum class GameKind(val id: String, val title: String) {
     CHESS("chess", "Chess"),
     CHECKERS("checkers", "Checkers"),
+    GO("go", "Go"),
     ;
 
     val units: List<LessonUnit<LessonInfo>>
         get() = when (this) {
             CHESS -> LessonCatalog.units
             CHECKERS -> CheckersLessonCatalog.units
+            GO -> GoLessonCatalog.units
         }
 
     val lessons: List<LessonInfo> get() = units.flatMap { it.lessons }
@@ -28,7 +31,10 @@ enum class GameKind(val id: String, val title: String) {
     companion object {
         fun byId(id: String?): GameKind = entries.firstOrNull { it.id == id } ?: CHESS
 
-        fun ofLesson(lessonId: String): GameKind =
-            if (CheckersLessonCatalog.byId(lessonId) != null) CHECKERS else CHESS
+        fun ofLesson(lessonId: String): GameKind = when {
+            CheckersLessonCatalog.byId(lessonId) != null -> CHECKERS
+            GoLessonCatalog.byId(lessonId) != null -> GO
+            else -> CHESS
+        }
     }
 }

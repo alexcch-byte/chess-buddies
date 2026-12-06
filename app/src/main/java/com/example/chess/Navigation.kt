@@ -17,6 +17,7 @@ import com.example.chess.checkers.CheckersLessonCatalog
 import com.example.chess.data.GameKind
 import com.example.chess.data.ProgressStore
 import com.example.chess.engine.Bot
+import com.example.chess.go.GoLessonCatalog
 import com.example.chess.lessons.LessonCatalog
 import com.example.chess.lessons.LessonInfo
 import com.example.chess.lessons.PracticePositions
@@ -25,6 +26,7 @@ import com.example.chess.ui.screens.CheckersLessonScreen
 import com.example.chess.ui.screens.CheckersMatchScreen
 import com.example.chess.ui.screens.ChessLessonScreen
 import com.example.chess.ui.screens.ChessMatchScreen
+import com.example.chess.ui.screens.GoLessonScreen
 import com.example.chess.ui.screens.HomeScreen
 import com.example.chess.ui.screens.LessonMapScreen
 import com.example.chess.ui.screens.NearbyController
@@ -101,7 +103,16 @@ fun MainNavigation() {
                     backStack.add(LessonKey(next.id))
                 }
                 val checkersLesson = CheckersLessonCatalog.byId(key.lessonId)
-                if (checkersLesson != null) {
+                val goLesson = GoLessonCatalog.byId(key.lessonId)
+                if (goLesson != null) {
+                    GoLessonScreen(
+                        lesson = goLesson,
+                        progress = progress,
+                        sound = sound,
+                        onNextLesson = openNext,
+                        onBack = navigateBack,
+                    )
+                } else if (checkersLesson != null) {
                     CheckersLessonScreen(
                         lesson = checkersLesson,
                         progress = progress,
@@ -138,6 +149,8 @@ fun MainNavigation() {
                         practice = PracticePositions.byId(key.positionId),
                     )
                     GameKind.CHECKERS -> CheckersMatchScreen(bot, key.playerFirst, progress, sound, onBack = navigateBack)
+                    // Go has lessons only, so nothing opens a match for it.
+                    GameKind.GO -> LaunchedEffect(Unit) { navigateBack() }
                 }
             }
 
@@ -169,6 +182,7 @@ fun MainNavigation() {
                     when (nearby.game) {
                         GameKind.CHESS -> ChessMatchScreen(null, firstAtStart, progress, sound, onBack = navigateBack, nearby = session)
                         GameKind.CHECKERS -> CheckersMatchScreen(null, firstAtStart, progress, sound, onBack = navigateBack, nearby = session)
+                        GameKind.GO -> LaunchedEffect(Unit) { navigateBack() }
                     }
                 }
             }

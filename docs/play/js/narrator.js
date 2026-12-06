@@ -9,11 +9,24 @@ export function cleanForSpeech(text) {
   return String(text).replace(NOT_SPOKEN, " ").replace(/\s+/g, " ").trim();
 }
 
-/** Picks a friendly English voice: US English first, and one that runs on this device rather than on a server. */
+// The browser doesn't say whether a voice is a man's or a woman's, so go by the voice's name.
+const MALE_VOICE = /\b(male|daniel|arthur|oliver|george|ryan|thomas|alfie|reed|rishi|james|david|mark|guy|alex|fred|eric|andrew|brian|christopher|roger|steffan)\b/i;
+const FEMALE_VOICE = /\b(female|hazel|susan|libby|sonia|maisie|kate|serena|martha|stephanie|fiona|samantha|karen|moira|tessa|victoria|emily|zira|jenny|aria|michelle|ava|emma|ana|allison|joanna)\b/i;
+
+/** How well a voice suits Sir Hops: a British man is best, and a voice that runs on this device beats one on a server. */
+export function voiceScore(v) {
+  let score = /^en[-_]gb$/i.test(v.lang) ? 100 : 0;
+  if (MALE_VOICE.test(v.name ?? "")) score += 60;
+  if (FEMALE_VOICE.test(v.name ?? "")) score -= 60;
+  if (v.localService) score += 5;
+  return score;
+}
+
+/** Picks Sir Hops' voice: a British man if there is one, then the nearest thing. Null when there is no English voice at all. */
 export function chooseVoice(voices) {
-  const english = voices.filter((v) => /^en[-_]/i.test(v.lang));
-  const us = english.filter((v) => /^en[-_]us$/i.test(v.lang));
-  return us.find((v) => v.localService) ?? us[0] ?? english.find((v) => v.localService) ?? english[0] ?? null;
+  let best = null;
+  for (const v of voices.filter((x) => /^en[-_]/i.test(x.lang))) if (best === null || voiceScore(v) > voiceScore(best)) best = v;
+  return best;
 }
 
 const REPEAT_GAP_MS = 25_000;
@@ -76,10 +89,10 @@ export class Narrator {
     if (!force && t - (this.recent.get(spoken) ?? -Infinity) < REPEAT_GAP_MS) return;
     this.recent.set(spoken, t);
     const u = new this.Utterance(spoken);
-    u.lang = this.voice?.lang ?? "en-US";
+    u.lang = this.voice?.lang ?? "en-GB";
     if (this.voice) u.voice = this.voice;
     u.rate = 0.92;
-    u.pitch = 1.08;
+    u.pitch = 0.95; // a little lower, so a man's voice stays warm and doesn't squeak
     this.synth.cancel();
     this.synth.speak(u);
   }

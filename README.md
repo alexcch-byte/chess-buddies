@@ -1,14 +1,15 @@
 # Chess Buddies
 
-A chess and checkers teaching game for kids, for Android tablets and phones. It's written in Kotlin with Jetpack Compose.
+A chess, checkers and Go teaching game for kids, for Android tablets and phones. It's written in Kotlin with Jetpack Compose.
 
 **[Download the APK](https://alexcch-byte.github.io/chess-buddies/)** to install it on an Android or Fire tablet without the Play Store.
 
-Sir Hops, a friendly knight, walks children through short interactive lessons and then coaches them through practice matches against five animal opponents. Pick **Chess** or **Checkers** at the top of the home screen. Each game has its own lessons, practice matches and two-player mode.
+Sir Hops, a friendly knight, walks children through short interactive lessons and then coaches them through practice matches against five animal opponents. Pick **Chess**, **Checkers** or **Go** at the top of the home screen. Chess and checkers each have their own lessons, practice matches and two-player mode. Go is a teaching module for now: lessons only.
 
 ## Features
 
 - **28 lessons with 96 challenges:** 21 chess lessons and 7 checkers lessons, including chess strategy (see [Lessons](#lessons)).
+- **Go lessons:** 11 lessons with 33 challenges teach how Go works, from placing a stone to capturing, atari, the ko rule, eyes and territory (see [Go lessons](#go-lessons)).
 - **66 chess puzzles** in eleven sets, from "find the checkmate" to forks, pins, skewers and saving your own pieces (see [Chess puzzles](#chess-puzzles)).
 - **Practice matches** against five computer opponents, from very gentle to quite strong (see [Opponents](#opponents)). Chess can also start from a **practice position**: eight set-up games such as winning with a Queen against a lone King, or playing on when you start a Rook ahead (see [Practice positions](#practice-positions)).
 - **Play a Friend:** two players share one screen, with a **Flip board** button.
@@ -27,7 +28,7 @@ Sir Hops, a friendly knight, walks children through short interactive lessons an
 - **Stars and trophies:** each challenge earns 1 to 3 stars. Wins are counted per opponent and per game.
 - **Full rules for both games** (see [Rules](#rules)).
 - **Synthesized sounds:** made in code, so the app ships with no audio files.
-- **Spoken lessons:** Sir Hops reads every lesson instruction, hint, mistake and bit of praise out loud, using the device's own text-to-speech voice (no recordings). A 🔊 button next to his speech bubble says the line again. Turn it off in Settings.
+- **Spoken lessons:** Sir Hops reads every lesson instruction, hint, mistake and bit of praise out loud, using the device's own text-to-speech voice (no recordings). The app asks for a British male voice and takes the nearest one the device has (the browser picks by voice name, since it can't tell who is a man). A 🔊 button next to his speech bubble says the line again. Turn it off in Settings.
 - **Original artwork:** the chess pieces and checkers are vector shapes drawn in code.
 - **Layout:** works in landscape and portrait.
 
@@ -146,6 +147,26 @@ After a wrong answer, the board shows what goes wrong (for example, the opponent
 
 Using a hint caps the result at 2 stars. The best possible move count is worked out automatically for each challenge and shown as **Best**. Stars are saved on the device, and the best result per challenge is kept.
 
+## Go lessons
+
+Pick **Go** at the top of the home screen. Go is played on a grid, and the stones go on the crossings. The lessons use small boards (5x5, 7x7 and 9x9), so a child can see the whole idea at once, and they always play Black. Every board is drawn in code, and the rules (liberties, captures, the no-suicide rule and ko) are checked by a small rules engine.
+
+| Unit | Lesson | What kids learn | Challenges |
+|------|--------|-----------------|-----------:|
+| Meet the Board | Stones and Points | Stones go on the crossings; star points | 3 |
+| | Liberties | Tap every liberty: middle, edge, corner, groups, enemy stones | 5 |
+| Capturing | Capturing Stones | Fill the last liberty | 4 |
+| | Atari! | One liberty left; put a stone in atari | 3 |
+| | Capturing Groups | A group lives and dies together; two groups with one last liberty | 3 |
+| | Run Away! | Extend, or capture the attacker, to save a stone | 3 |
+| The Rules | No Suicide! | Try the forbidden move; the capture exception | 3 |
+| | The Ko Rule | Start a ko; try to retake at once | 2 |
+| Winning the Game | Two Eyes Live | Make two eyes; take the key point to stop them | 3 |
+| | Territory | Count Black's and White's territory | 2 |
+| | Spot the Atari | Find every stone in atari, of either colour | 2 |
+
+Challenges are tapped one point at a time: place stones on the stars, tap the points the rules call for (liberties, territory, stones in atari), or make one move. A move the rules forbid is explained and doesn't cost a star, and in two lessons (No Suicide and Ko) trying the forbidden move *is* the challenge. A wrong move is shown, and then White captures any stone it can before the board starts over. There are no practice matches for Go yet.
+
 ## Chess puzzles
 
 The **Chess Puzzles** card on the home screen (chess only) opens 66 puzzles in eleven sets. In every puzzle you are White and it's your move. They use the same screens as the lessons, so Sir Hops reads the question out loud, a wrong answer shows what goes wrong and resets the board, and each puzzle earns up to 3 stars. Puzzle stars are counted apart from the lesson stars.
@@ -253,6 +274,7 @@ The unit tests check:
 - **Chess move generator:** compared against standard perft counts for the start position, Kiwipete and three other well-known test positions.
 - **Checkers move generator:** compared against the published counts from the opening position, up to depth 6.
 - **Lessons:** every challenge in both games starts from a legal position and can be solved. Every puzzle has at least one wrong answer, unless only one move is legal.
+- **Go:** the rules of liberties, captures, suicide, ko, territory and eyes, and that every Go lesson starts from a legal picture, has the answers the rules say, and isn't solved by most moves.
 - **Chess puzzles and practice positions:** every puzzle's answers are worked out again by a search of material (a checkmate in two must force mate against every reply), and the practice positions are legal with White to move.
 - **Chess bots:** every bot plays only legal moves, the stronger bots find mate-in-one and grab a hanging queen, and the search wins a king-and-queen endgame.
 - **Checkers bots:** every bot plays only legal moves, the search finds the double jump, and it beats a random player.
@@ -264,6 +286,8 @@ The unit tests check:
 Puzzles live in `lessons/PuzzleCatalog.kt` (and `docs/play/js/lessons/puzzles.js` for the web). Each is a position with White to move, the words, and the answers. To find the answers for a new position, run `node web-tests/puzzle-check.mjs "<fen>"`. It lists every checkmate in one, every first move that forces a checkmate in two, and the moves a search rates best. Copy those into both catalogs, then run `./gradlew :app:testDebugUnitTest` and `node --test web-tests/puzzles.test.mjs`. The tests fail if the answers don't match. Practice positions are in `lessons/PracticePositions.kt` and `docs/play/js/lessons/positions.js`.
 
 ## Adding lessons
+
+- **Go** lessons live in `docs/play/js/lessons/go-lessons.js`. Draw each board as a picture (`X` Black, `O` White, `.` empty, `k` the point ko forbids), name the points like `c3`, and run `node --test web-tests/go-lessons.test.mjs`: it checks the answers with the rules engine. The Android copy (`go/GoLessonCatalog.kt`) has to say the same, and a test compares the two.
 
 - **Chess** challenges live in `lessons/LessonCatalog.kt`. Each challenge is a FEN position, an instruction and a `Goal`. It can also have an opening move for the opponent (`setupMove`) and a custom message for wrong answers. Strategy puzzles use `Goal.PlayMove`, which lists every accepted move in UCI form (for example `moves("e2e4", "d2d4")`).
 - **Checkers** challenges live in `checkers/CheckersLessons.kt`. Positions are built with `setup(red = "c3 e3", black = "d4")`, and every square must be a dark square.
@@ -289,6 +313,7 @@ The Node tests port the app's tests (move-generation counts, bot behaviour, and 
 app/src/main/java/com/example/chess/
   engine/         Chess rules, notation, evaluation, alpha-beta AI, coach helpers
   checkers/       Checkers rules, AI, coach helpers, checkers lessons
+  go/             Go rules, the Go lessons and their goals
   lessons/        Chess lesson model, goals, solver and catalog; the puzzle ladder; practice positions
   data/           Saved progress and settings, game selection
   audio/          Synthesized sound effects and the text-to-speech narrator

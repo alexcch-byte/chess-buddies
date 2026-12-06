@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.os.SystemClock
 import android.speech.tts.TextToSpeech
+import android.speech.tts.Voice
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,6 +17,30 @@ object Narration {
     private val SPACES = Regex("\\s+")
 
     fun clean(text: String): String = NOT_SPOKEN.replace(text, " ").replace(SPACES, " ").trim()
+}
+
+/** Picks Sir Hops' voice: a British man, if the device has one. The text-to-speech engine doesn't say who is a man, so go by the voice's name. */
+object VoiceChoice {
+    private val MALE_NAME = Regex("\\b(male|daniel|arthur|oliver|george|ryan|thomas|alfie|reed|rishi|james|david|mark|guy|alex|fred|eric|andrew|brian|christopher|roger)\\b", RegexOption.IGNORE_CASE)
+    private val FEMALE_NAME = Regex("\\b(female|hazel|susan|libby|sonia|maisie|kate|serena|martha|stephanie|fiona|samantha|karen|moira|tessa|victoria|emily|zira|jenny|aria|michelle|ava|emma|ana|allison|joanna)\\b", RegexOption.IGNORE_CASE)
+
+    // Google's voices are named like "en-gb-x-rjs-local". The three letters say which voice it is: rjs, gbb and gbd are men,
+    // and gba, gbc and fis are women.
+    private val CODE = Regex("-x-([a-z]{3})")
+    private val MALE_CODES = setOf("rjs", "gbb", "gbd")
+    private val FEMALE_CODES = setOf("gba", "gbc", "fis")
+
+    /** How well a voice suits Sir Hops: a British man is best, and a voice that runs on the device beats one on a server. */
+    fun score(name: String, languageTag: String, onDevice: Boolean): Int {
+        var score = if (languageTag.replace('_', '-').equals("en-GB", ignoreCase = true)) 100 else 0
+        val code = CODE.find(name.lowercase())?.groupValues?.get(1)
+        val male = code in MALE_CODES || MALE_NAME.containsMatchIn(name)
+        val female = code in FEMALE_CODES || FEMALE_NAME.containsMatchIn(name)
+        if (male && !female) score += 60
+        if (female) score -= 60
+        if (onDevice) score += 5
+        return score
+    }
 }
 
 /**
@@ -48,7 +73,11 @@ class Narrator private constructor(context: Context) {
             available = false
             return
         }
-        var result = engine.setLanguage(Locale.US)
+        // British English first, then US English, then whatever the device speaks.
+        var result = engine.setLanguage(Locale.UK)
+        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+            result = engine.setLanguage(Locale.US)
+        }
         if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
             result = engine.setLanguage(Locale.getDefault())
         }
@@ -56,8 +85,9 @@ class Narrator private constructor(context: Context) {
             available = false
             return
         }
+        chooseVoice(engine)?.let { voice -> runCatching { engine.voice = voice } }
         engine.setSpeechRate(0.92f)
-        engine.setPitch(1.08f)
+        engine.setPitch(0.95f) // a little lower, so a man's voice stays warm and doesn't squeak
         engine.setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -69,6 +99,17 @@ class Narrator private constructor(context: Context) {
             pending = null
             engine.speak(it, TextToSpeech.QUEUE_FLUSH, null, UTTERANCE)
         }
+    }
+
+    /** The best English voice on the device for Sir Hops, or null to keep the engine's own choice. */
+    private fun chooseVoice(engine: TextToSpeech): Voice? = try {
+        engine.voices
+            ?.filter { it.locale.language == "en" }
+            ?.maxByOrNull { VoiceChoice.score(it.name, it.locale.toLanguageTag(), onDevice = !it.isNetworkConnectionRequired) }
+            // A plain American voice would only replace the engine's own American voice, so leave it be.
+            ?.takeIf { VoiceChoice.score(it.name, it.locale.toLanguageTag(), onDevice = false) > 0 }
+    } catch (_: Exception) {
+        null
     }
 
     /** A lesson screen takes over the voice. Lines read a moment ago are fair game again. */

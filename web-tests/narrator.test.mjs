@@ -2,7 +2,7 @@
 // Run with: node --test web-tests/narrator.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanForSpeech, chooseVoice, Narrator } from "../docs/play/js/narrator.js";
+import { cleanForSpeech, chooseVoice, voiceScore, Narrator } from "../docs/play/js/narrator.js";
 import { GAMES } from "../docs/play/js/lessons/catalog.js";
 
 const LESSONS = [...GAMES.chess.lessons, ...GAMES.checkers.lessons];
@@ -48,18 +48,32 @@ test("every lesson line has something to say", () => {
   assert.ok(lines > 100);
 });
 
-test("voice choice prefers US English that runs on the device", () => {
-  const voices = [
-    { lang: "fr-FR", localService: true, name: "fr" },
-    { lang: "en-GB", localService: true, name: "gb" },
-    { lang: "en-US", localService: false, name: "us-online" },
-    { lang: "en-US", localService: true, name: "us-local" },
-  ];
-  assert.equal(chooseVoice(voices).name, "us-local");
-  assert.equal(chooseVoice(voices.slice(0, 3)).name, "us-online");
-  assert.equal(chooseVoice(voices.slice(0, 2)).name, "gb");
-  assert.equal(chooseVoice([voices[0]]), null);
+test("voice choice wants a British man, then the nearest thing", () => {
+  const v = (name, lang, localService = true) => ({ name, lang, localService });
+  const george = v("Microsoft George - English (United Kingdom)", "en-GB");
+  const ryan = v("Microsoft Ryan Online (Natural) - English (United Kingdom)", "en-GB", false);
+  const hazel = v("Microsoft Hazel - English (United Kingdom)", "en-GB");
+  const googleMale = v("Google UK English Male", "en-GB", false);
+  const googleFemale = v("Google UK English Female", "en-GB", false);
+  const daniel = v("Daniel", "en-GB");
+  const david = v("Microsoft David - English (United States)", "en-US");
+  const zira = v("Microsoft Zira - English (United States)", "en-US");
+  const generic = v("English United Kingdom", "en-GB");
+  const french = v("Thomas", "fr-FR");
+
+  assert.equal(chooseVoice([hazel, zira, george, david]).name, george.name, "a British man first");
+  assert.equal(chooseVoice([hazel, ryan]).name, ryan.name, "a man on a server still beats a woman");
+  assert.equal(chooseVoice([googleFemale, googleMale]).name, googleMale.name);
+  assert.equal(chooseVoice([ryan, george]).name, george.name, "a voice on the device is better when both are men");
+  assert.equal(chooseVoice([zira, daniel]).name, "Daniel");
+  assert.equal(chooseVoice([hazel, generic]).name, generic.name, "no gender in the name is better than a woman");
+  assert.equal(chooseVoice([hazel, david]).name, david.name, "an American man beats a British woman");
+  assert.equal(chooseVoice([zira, david]).name, david.name);
+  assert.equal(chooseVoice([french, george]).name, george.name, "other languages are ignored");
+  assert.equal(chooseVoice([french]), null);
   assert.equal(chooseVoice([]), null);
+  assert.ok(voiceScore(george) > voiceScore(generic) && voiceScore(generic) > voiceScore(hazel));
+  assert.ok(!/\bmale\b/i.test("Female"), "'female' is not read as male");
 });
 
 test("speaks cleaned text, interrupting what was being said", () => {
@@ -68,8 +82,9 @@ test("speaks cleaned text, interrupting what was being said", () => {
   n.say("💡 Move the pawn!");
   assert.equal(spoken.length, 1);
   assert.equal(spoken[0].text, "Move the pawn!");
-  assert.equal(spoken[0].lang, "en-US");
+  assert.equal(spoken[0].lang, "en-US", "the language of whichever voice was chosen");
   assert.ok(spoken[0].rate < 1);
+  assert.ok(spoken[0].pitch < 1, "a lower voice");
   assert.equal(synth.cancelled, 1);
 });
 

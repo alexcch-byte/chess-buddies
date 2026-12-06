@@ -2,10 +2,12 @@
 import { CHESS_UNITS, CHESS_LESSONS } from "./chess-lessons.js";
 import { CHECKERS_UNITS, CHECKERS_LESSONS } from "./checkers-lessons.js";
 import { PUZZLE_UNITS, PUZZLE_SETS } from "./puzzles.js";
+import { GO_UNITS, GO_LESSONS } from "./go-lessons.js";
 
 export const GAMES = {
   chess: { id: "chess", title: "Chess", units: CHESS_UNITS, lessons: CHESS_LESSONS },
   checkers: { id: "checkers", title: "Checkers", units: CHECKERS_UNITS, lessons: CHECKERS_LESSONS },
+  go: { id: "go", title: "Go", units: GO_UNITS, lessons: GO_LESSONS },
 };
 
 /** The chess puzzle ladder. Its sets run like lessons, but they live apart from the lesson list and its star count. */
@@ -14,7 +16,8 @@ export const PUZZLES = { id: "puzzles", title: "Chess Puzzles", units: PUZZLE_UN
 export const gameById = (id) => GAMES[id] ?? GAMES.chess;
 
 export const lessonById = (id) =>
-  CHESS_LESSONS.find((l) => l.id === id) ?? CHECKERS_LESSONS.find((l) => l.id === id) ?? PUZZLE_SETS.find((l) => l.id === id) ?? null;
+  CHESS_LESSONS.find((l) => l.id === id) ?? CHECKERS_LESSONS.find((l) => l.id === id) ?? GO_LESSONS.find((l) => l.id === id)
+  ?? PUZZLE_SETS.find((l) => l.id === id) ?? null;
 
 export function nextLessonAfter(game, id) {
   const list = id.startsWith("puz_") ? PUZZLES.lessons : gameById(game).lessons;

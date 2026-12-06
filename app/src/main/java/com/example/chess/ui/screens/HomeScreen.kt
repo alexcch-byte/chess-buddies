@@ -43,10 +43,12 @@ import com.example.chess.checkers.Checker
 import com.example.chess.data.GameKind
 import com.example.chess.data.ProgressStore
 import com.example.chess.engine.Bot
+import com.example.chess.go.Stone
 import com.example.chess.engine.Piece
 import com.example.chess.theme.Kid
 import com.example.chess.ui.board.CheckerIcon
 import com.example.chess.ui.board.PieceIcon
+import com.example.chess.ui.board.StoneIcon
 import com.example.chess.ui.components.AnimalAvatar
 import com.example.chess.ui.components.KidScreen
 import com.example.chess.ui.components.Mood
@@ -82,45 +84,48 @@ fun HomeScreen(
                         onClick = { onLearn(game) },
                         avatar = { SirHopsCoachAvatar(mood = Mood.HAPPY, modifier = Modifier.size(52.dp)) },
                     )
-                    if (game == GameKind.CHESS) {
+                    // Go is a teaching module for now: lessons only, no matches yet.
+                    if (game != GameKind.GO) {
+                        if (game == GameKind.CHESS) {
+                            MenuCard(
+                                emoji = "🧩",
+                                title = "Chess Puzzles",
+                                subtitle = nextPuzzle?.let { "Next up: ${it.title}" } ?: "All puzzles solved. Wow!",
+                                color = Kid.Red,
+                                shade = Color(0xFFB83B3B),
+                                badge = "⭐ ${progress.puzzleStars()} / ${progress.puzzleMaxStars()}",
+                                onClick = onPuzzles,
+                            )
+                        }
                         MenuCard(
-                            emoji = "🧩",
-                            title = "Chess Puzzles",
-                            subtitle = nextPuzzle?.let { "Next up: ${it.title}" } ?: "All puzzles solved. Wow!",
-                            color = Kid.Red,
-                            shade = Color(0xFFB83B3B),
-                            badge = "⭐ ${progress.puzzleStars()} / ${progress.puzzleMaxStars()}",
-                            onClick = onPuzzles,
+                            emoji = "🦊",
+                            title = "Practice Match",
+                            subtitle = "Play ${game.title.lowercase()} with the forest friends",
+                            color = Kid.Green,
+                            shade = Kid.GreenDark,
+                            badge = "🏆 ${progress.totalWins(game)}",
+                            onClick = { onPractice(game) },
+                            avatar = { AnimalAvatar(Bot.FOX, Modifier.size(52.dp)) },
+                        )
+                        MenuCard(
+                            emoji = "🧑‍🤝‍🧑",
+                            title = "Play a Friend",
+                            subtitle = "Two players, one screen",
+                            color = Kid.Orange,
+                            shade = Kid.OrangeDark,
+                            badge = null,
+                            onClick = { onFriend(game) },
+                        )
+                        MenuCard(
+                            emoji = "📡",
+                            title = "Play Nearby",
+                            subtitle = "Two tablets, Wi-Fi or Bluetooth",
+                            color = Kid.Blue,
+                            shade = Color(0xFF0767B3),
+                            badge = null,
+                            onClick = { onNearby(game) },
                         )
                     }
-                    MenuCard(
-                        emoji = "🦊",
-                        title = "Practice Match",
-                        subtitle = "Play ${game.title.lowercase()} with the forest friends",
-                        color = Kid.Green,
-                        shade = Kid.GreenDark,
-                        badge = "🏆 ${progress.totalWins(game)}",
-                        onClick = { onPractice(game) },
-                        avatar = { AnimalAvatar(Bot.FOX, Modifier.size(52.dp)) },
-                    )
-                    MenuCard(
-                        emoji = "🧑‍🤝‍🧑",
-                        title = "Play a Friend",
-                        subtitle = "Two players, one screen",
-                        color = Kid.Orange,
-                        shade = Kid.OrangeDark,
-                        badge = null,
-                        onClick = { onFriend(game) },
-                    )
-                    MenuCard(
-                        emoji = "📡",
-                        title = "Play Nearby",
-                        subtitle = "Two tablets, Wi-Fi or Bluetooth",
-                        color = Kid.Blue,
-                        shade = Color(0xFF0767B3),
-                        badge = null,
-                        onClick = { onNearby(game) },
-                    )
                 }
             }
 
@@ -168,30 +173,36 @@ private fun GameSwitcher(game: GameKind, onPick: (GameKind) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(50))
+            .clip(RoundedCornerShape(28.dp))
             .background(Color.White)
             .padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         for (g in GameKind.entries) {
             val selected = g == game
-            Row(
+            // The picture sits above the name, so three names fit side by side even on a narrow phone.
+            Column(
                 Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(50))
+                    .clip(RoundedCornerShape(24.dp))
                     .background(if (selected) Kid.Purple else Color.Transparent)
                     .semantics { this.selected = selected }
                     .clickable(role = Role.Tab) { onPick(g) }
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 when (g) {
                     GameKind.CHESS -> PieceIcon(if (selected) Piece.KNIGHT else -Piece.KNIGHT, Modifier.size(34.dp))
                     GameKind.CHECKERS -> CheckerIcon(Checker.RED_KING, Modifier.size(34.dp))
+                    GameKind.GO -> StoneIcon(if (selected) Stone.WHITE else Stone.BLACK, Modifier.size(34.dp))
                 }
-                Spacer(Modifier.width(8.dp))
-                Text(g.title, style = MaterialTheme.typography.titleLarge, color = if (selected) Color.White else Kid.Ink)
+                Text(
+                    g.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (selected) Color.White else Kid.Ink,
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
         }
     }
@@ -225,6 +236,11 @@ private fun Hero(game: GameKind, modifier: Modifier = Modifier) {
                         CheckerIcon(Checker.RED_KING, Modifier.size(130.dp).offset(y = (-10 - 8 * bob).dp))
                         AnimalAvatar(Bot.BUNNY, Modifier.size(74.dp).offset(x = (-12).dp, y = (-12 - 4 * bob).dp))
                     }
+                    GameKind.GO -> {
+                        StoneIcon(Stone.BLACK, Modifier.size(76.dp).offset(x = 16.dp, y = (4 * bob).dp))
+                        SirHopsCoachAvatar(mood = Mood.HAPPY, modifier = Modifier.size(150.dp).offset(y = (-8 * bob).dp), celebrating = true)
+                        StoneIcon(Stone.WHITE, Modifier.size(76.dp).offset(x = (-16).dp, y = (-4 * bob).dp))
+                    }
                 }
             }
         }
@@ -237,7 +253,7 @@ private fun Hero(game: GameKind, modifier: Modifier = Modifier) {
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            "Hi, I'm Sir Hops! Let's learn chess and checkers together.",
+            "Hi, I'm Sir Hops! Let's learn chess, checkers and Go together.",
             style = MaterialTheme.typography.bodyLarge,
             color = Kid.InkSoft,
             textAlign = TextAlign.Center,

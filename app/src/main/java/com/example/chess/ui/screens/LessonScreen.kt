@@ -38,6 +38,7 @@ import com.example.chess.audio.SoundFx
 import com.example.chess.checkers.CheckersLesson
 import com.example.chess.data.GameKind
 import com.example.chess.data.ProgressStore
+import com.example.chess.go.GoLesson
 import com.example.chess.lessons.Lesson
 import com.example.chess.lessons.LessonInfo
 import com.example.chess.lessons.PuzzleCatalog
@@ -45,6 +46,7 @@ import com.example.chess.theme.Kid
 import com.example.chess.ui.board.BoardDecor
 import com.example.chess.ui.board.CheckerIcon
 import com.example.chess.ui.board.ChessBoard
+import com.example.chess.ui.board.StoneIcon
 import com.example.chess.ui.board.PieceIcon
 import com.example.chess.ui.components.CoachBubble
 import com.example.chess.ui.components.Confetti
@@ -65,6 +67,8 @@ fun LessonIcon(lesson: LessonInfo, modifier: Modifier = Modifier) {
     when (lesson) {
         is Lesson -> PieceIcon(lesson.icon, modifier)
         is CheckersLesson -> CheckerIcon(lesson.icon, modifier)
+        is GoLesson -> StoneIcon(lesson.icon, modifier)
+        else -> Unit
     }
 }
 
@@ -284,6 +288,7 @@ private fun FinishedCard(
             } else {
                 Text(
                     if (s.lesson.puzzles) "You solved every puzzle! Try a Practice Match to use your sharp eyes."
+                    else if (s.lesson is GoLesson) "You finished every Go lesson! You know the basics of the game now."
                     else "You finished every lesson! Try a Practice Match to use your new skills.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = Kid.Ink,

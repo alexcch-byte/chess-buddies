@@ -88,8 +88,8 @@ export class ProgressStore {
   get boardTheme() { return this.#get("board_theme") ?? DEFAULTS.board_theme; }
   set boardTheme(id) { this.#set("board_theme", id); this.#changed(); }
 
-  /** The game picked on the home screen: "chess" or "checkers". */
-  get selectedGame() { const g = this.#get("selected_game"); return g === "checkers" ? "checkers" : "chess"; }
+  /** The game picked on the home screen: "chess", "checkers" or "go". */
+  get selectedGame() { const g = this.#get("selected_game"); return g === "checkers" || g === "go" ? g : "chess"; }
   set selectedGame(id) { this.#set("selected_game", id); this.#changed(); }
 
   starsFor(lessonId, challenge) { return this.stars.get(`${STARS}${lessonId}:${challenge}`) ?? 0; }
@@ -116,7 +116,7 @@ export class ProgressStore {
 
   totalStars(game) { return GAMES[game].lessons.reduce((n, l) => n + this.lessonStars(l), 0); }
   maxStars(game) { return GAMES[game].lessons.reduce((n, l) => n + this.lessonMaxStars(l), 0); }
-  allStars() { return this.totalStars("chess") + this.totalStars("checkers") + this.puzzleStars(); }
+  allStars() { return this.totalStars("chess") + this.totalStars("checkers") + this.totalStars("go") + this.puzzleStars(); }
 
   /** The first lesson of game the child hasn't finished yet. */
   nextLesson(game) { return GAMES[game].lessons.find((l) => !this.isLessonFinished(l)) ?? null; }

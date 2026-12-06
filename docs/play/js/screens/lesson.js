@@ -4,9 +4,11 @@ import { h } from "../ui/dom.js";
 import { lessonIcon, sirHops } from "../ui/art.js";
 import { kidButton, roundIconButton, topBar, card, createCoach, victoryBanner, promotionDialog, confetti, fitBoard } from "../ui/components.js";
 import { Board } from "../ui/board.js";
+import { GoBoard } from "../ui/go-board.js";
 import { lessonById, nextLessonAfter } from "../lessons/catalog.js";
 import { ChessLessonController } from "../controllers/lesson-chess.js";
 import { CheckersLessonController } from "../controllers/lesson-checkers.js";
+import { GoLessonController } from "../controllers/lesson-go.js";
 import { LessonPhase } from "../controllers/base.js";
 
 function challengeDots(count, current, phase) {
@@ -20,13 +22,15 @@ export function lessonScreen(ctx, { lessonId }) {
   const { progress, sound, narrator, navigate, back, replace } = ctx;
   const lesson = lessonById(lessonId);
   const game = lesson.game;
-  const c = game === "chess" ? new ChessLessonController(lesson, ctx) : new CheckersLessonController(lesson, ctx);
+  const c = game === "chess" ? new ChessLessonController(lesson, ctx) : game === "go" ? new GoLessonController(lesson, ctx) : new CheckersLessonController(lesson, ctx);
 
-  const board = new Board(game, {
-    onMove: game === "chess" ? (f, t, d) => c.onBoardMove(f, t, d) : (m, a) => c.onBoardMove(m, a),
-    onSelect: () => c.onSelect(),
-    onIllegal: (f, t) => c.onIllegal(f, t),
-  });
+  const board = game === "go"
+    ? new GoBoard({ onPoint: (i) => c.onPoint(i) })
+    : new Board(game, {
+      onMove: game === "chess" ? (f, t, d) => c.onBoardMove(f, t, d) : (m, a) => c.onBoardMove(m, a),
+      onSelect: () => c.onSelect(),
+      onIllegal: (f, t) => c.onIllegal(f, t),
+    });
   const coach = createCoach();
   const side = h("div", { class: "side" });
   const area = h("div", { class: "play" }, h("div", { class: "board-holder" }, board.el), side);
@@ -75,7 +79,8 @@ export function lessonScreen(ctx, { lessonId }) {
         ? h("div", { class: "up-next" }, lessonIcon(next, "icon"), h("span", null, `Up next: ${next.title}`))
         : h("p", null, lesson.puzzles
           ? "You solved every puzzle! Try a Practice Match to use your sharp eyes."
-          : "You finished every lesson! Try a Practice Match to use your new skills."),
+          : game === "go" ? "You finished every Go lesson! You know the basics of the game now."
+            : "You finished every lesson! Try a Practice Match to use your new skills."),
       h("div", { class: "row" },
         kidButton({ text: lesson.puzzles ? "All puzzles" : "All lessons", emoji: lesson.puzzles ? "🧩" : "📚", color: "purple", small: true, onClick: () => back() }),
         next ? kidButton({ text: lesson.puzzles ? "Next puzzles" : "Next lesson", emoji: "➡️", color: "green", small: true, onClick: () => replace({ name: "lesson", lessonId: next.id }) }) : null)),
@@ -104,7 +109,9 @@ export function lessonScreen(ctx, { lessonId }) {
       if (progress.readAloud) narrator.say(c.coachText);
     }
 
-    board.update({
+    if (game === "go") {
+      board.update({ position: c.position, interactive: c.phase === LessonPhase.PLAYING, decor: c.decor });
+    } else board.update({
       position: c.position,
       theme: progress.boardTheme,
       flipped: false,
